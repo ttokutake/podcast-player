@@ -54,7 +54,7 @@ export function newestEpisodes(shows: Show[], played: string[]) {
         .filter((episode) => !completed.has(episode.id))
         .map((episode) => ({ episode, showTitle: show.title })),
     )
-    .sort((a, b) => b.episode.publishedAt - a.episode.publishedAt);
+    .sort((a, b) => a.episode.publishedAt - b.episode.publishedAt);
 }
 
 export function subscriptionUrl(input: string, shows: Show[]) {

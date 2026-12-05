@@ -23,16 +23,16 @@ function show(name: string, dates: number[] = []): Show {
 }
 
 describe("catalog rules", () => {
-  it("takes four per show before hiding played episodes, then sorts across shows", () => {
+  it("takes the latest four per show, hides played episodes, and orders the rest oldest first", () => {
     const first = show("First", [9, 7, 5, 3, 1]);
     const second = show("Second", [8, 4]);
     const latest = newestEpisodes([first, second], [first.episodes[0].id]);
     expect(latest.map(({ episode }) => episode.title)).toEqual([
-      "Second 8",
-      "First 7",
-      "First 5",
-      "Second 4",
       "First 3",
+      "Second 4",
+      "First 5",
+      "First 7",
+      "Second 8",
     ]);
   });
 
