@@ -68,12 +68,12 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   const latest = page.getByRole("region", { name: "新着エピソード" });
   const titles = latest.locator("li strong");
   await expect(titles).toHaveText([
-    "番組A 9",
-    "番組B 8",
-    "番組A 7",
-    "番組A 5",
-    "番組B 4",
     "番組A 3",
+    "番組B 4",
+    "番組A 5",
+    "番組A 7",
+    "番組B 8",
+    "番組A 9",
   ]);
   await latest.getByRole("button", { name: /^番組A 9/ }).click();
   const player = page.getByRole("region", { name: "プレイヤー" });
@@ -84,7 +84,7 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   await latest
     .getByRole("button", { name: "再生済み: 番組A 9", exact: true })
     .click();
-  await expect(titles.first()).toHaveText("番組B 8");
+  await expect(titles.last()).toHaveText("番組B 8");
 
   await page.reload();
   await page.locator("summary").getByText("番組A", { exact: true }).click();
@@ -92,7 +92,7 @@ test("registers feeds and lets listeners manage what appears in latest", async (
     .getByRole("button", { name: "未再生に戻す: 番組A 9", exact: true })
     .click();
   await page.getByRole("button", { name: "新着", exact: true }).click();
-  await expect(titles.first()).toHaveText("番組A 9");
+  await expect(titles.last()).toHaveText("番組A 9");
 });
 
 test("registers the final feed URL and rejects duplicate aliases", async ({
