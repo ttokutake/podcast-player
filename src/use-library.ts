@@ -62,7 +62,9 @@ export function useLibrary() {
     setFeedError("");
     setBusy(true);
     try {
-      const show = await loadShow(subscriptionUrl(feedUrl, shows));
+      const requestedUrl = subscriptionUrl(feedUrl, shows);
+      const show = await loadShow(requestedUrl);
+      if (show.url !== requestedUrl) subscriptionUrl(show.url, shows);
       rememberShow(show);
       if (!saveShows([...shows, show]))
         setFeedError("番組をブラウザに保存できませんでした。");
