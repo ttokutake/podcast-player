@@ -1,0 +1,10 @@
+node_modules/
+.pnpm-store/
+.playwright-browsers/
+dist/
+*.tsbuildinfo
+playwright-report/
+test-results/
+.env*
+*.pem
+*.key
