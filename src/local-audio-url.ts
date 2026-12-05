@@ -36,11 +36,11 @@ export function markTonightAudioTarget(value: string) {
   }
 }
 
+export function isLoopback(hostname: string) {
+  return ["127.0.0.1", "localhost", "[::1]"].includes(hostname);
+}
+
 export function audioDownloadUrl(value: string, hostname: string) {
-  if (
-    !["127.0.0.1", "localhost", "[::1]"].includes(hostname) ||
-    !markTonightAudioTarget(value)
-  )
-    return value;
+  if (!isLoopback(hostname) || !markTonightAudioTarget(value)) return value;
   return `${localAudioRoute}?${new URLSearchParams({ url: value })}`;
 }

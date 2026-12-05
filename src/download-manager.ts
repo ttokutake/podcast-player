@@ -1,5 +1,10 @@
+import { audioRelayRoute, relayRequest } from "./audio-relay-route";
 import type { PlaylistEpisode } from "./catalog";
-import { audioDownloadUrl, localAudioHeader } from "./local-audio-url";
+import {
+  audioDownloadUrl,
+  isLoopback,
+  localAudioHeader,
+} from "./local-audio-url";
 
 const cacheName = "podcast-player:audio:v1";
 
@@ -25,20 +30,47 @@ async function removeOrphans(episodes: PlaylistEpisode[]) {
   }
 }
 
+async function fetchAudio(episode: PlaylistEpisode, signal: AbortSignal) {
+  const url = audioDownloadUrl(episode.audioUrl, location.hostname);
+  const options = {
+    signal,
+    cache: "no-store",
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+  } as const;
+  if (isLoopback(location.hostname)) {
+    return fetch(url, {
+      ...options,
+      headers:
+        url === episode.audioUrl ? undefined : { [localAudioHeader]: "1" },
+    });
+  }
+
+  try {
+    const response = await fetch(url, options);
+    if (response.status === 200) return response;
+    await response.body?.cancel();
+  } catch (error) {
+    if (signal.aborted) throw error;
+  }
+
+  signal.throwIfAborted();
+  const id: unknown = JSON.parse(episode.id);
+  if (!Array.isArray(id) || typeof id[0] !== "string")
+    throw new Error("The episode feed was unavailable.");
+  const [feedUrl] = id;
+  return fetch(audioRelayRoute, {
+    ...options,
+    ...relayRequest({ feed: feedUrl, url }),
+  });
+}
+
 async function getAudio(episode: PlaylistEpisode, signal: AbortSignal) {
   const cache = await caches.open(cacheName);
   const key = cacheKey(episode.id);
   let response = await cache.match(key);
   if (!response) {
-    const url = audioDownloadUrl(episode.audioUrl, location.hostname);
-    const source = await fetch(url, {
-      signal,
-      cache: "no-store",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      headers:
-        url === episode.audioUrl ? undefined : { [localAudioHeader]: "1" },
-    });
+    const source = await fetchAudio(episode, signal);
     if (source.status !== 200)
       throw new Error("A full audio response was unavailable.");
     await cache.put(key, source);

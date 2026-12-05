@@ -1,13 +1,35 @@
+import {
+  feedRelayRoute,
+  feedSourceHeader,
+  relayRequest,
+} from "./audio-relay-route";
 import { type Episode, episodeId, type Show, webUrl } from "./catalog";
+import { isLoopback } from "./local-audio-url";
 
 const itunesNamespace = "http://www.itunes.com/dtds/podcast-1.0.dtd";
 
-export async function loadShow(url: string): Promise<Show> {
-  const response = await fetch(url, {
+async function fetchFeed(url: string) {
+  const options = {
     credentials: "omit",
     referrerPolicy: "no-referrer",
     signal: AbortSignal.timeout(15000),
+  } as const;
+  try {
+    const response = await fetch(url, options);
+    return { response, baseUrl: response.url || url };
+  } catch (error) {
+    if (isLoopback(location.hostname)) throw error;
+  }
+  const response = await fetch(feedRelayRoute, {
+    ...options,
+    signal: AbortSignal.timeout(20000),
+    ...relayRequest({ feed: url }),
   });
+  return { response, baseUrl: response.headers.get(feedSourceHeader) || url };
+}
+
+export async function loadShow(url: string): Promise<Show> {
+  const { response, baseUrl } = await fetchFeed(url);
   if (!response.ok)
     throw new Error(
       `フィードの取得に失敗しました（HTTP ${response.status}）。`,
@@ -33,7 +55,7 @@ export async function loadShow(url: string): Promise<Show> {
     )
       continue;
     try {
-      const audioUrl = webUrl(source, response.url || url);
+      const audioUrl = webUrl(source, baseUrl);
       const guid = item.querySelector(":scope > guid")?.textContent?.trim();
       const id = episodeId(url, guid || audioUrl);
       const date = Date.parse(
@@ -72,7 +94,7 @@ export async function loadShow(url: string): Promise<Show> {
   let artworkUrl: string | undefined;
   if (artwork) {
     try {
-      artworkUrl = webUrl(artwork, response.url || url);
+      artworkUrl = webUrl(artwork, baseUrl);
     } catch {
       // A malformed cover URL does not prevent subscribing to the feed.
     }

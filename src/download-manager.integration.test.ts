@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlaylistEpisode } from "./catalog";
+import { audioRelayRoute, relayRequest } from "./audio-relay-route";
+import { episodeId, type PlaylistEpisode } from "./catalog";
 import { createDownloadManager, type Download } from "./download-manager";
 import { localAudioHeader, localAudioRoute } from "./local-audio-url";
 
@@ -120,6 +121,22 @@ describe("audio download and cache integration", () => {
     await manager()([one]);
     expect(statuses.get(one.id)).toEqual({ status: "failed" });
     expect(stored.size).toBe(0);
+  });
+
+  it("falls back to the same-origin relay when the direct download fails in production", async () => {
+    vi.stubGlobal("location", { hostname: "podcast.example.org" });
+    const feed = "https://podcast.example.org/feed.xml";
+    const episode = { ...one, id: episodeId(feed, "one") };
+    fetchAudio
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(audioResponse());
+    await manager()([episode]);
+    expect(fetchAudio).toHaveBeenNthCalledWith(
+      2,
+      audioRelayRoute,
+      expect.objectContaining(relayRequest({ feed, url: one.audioUrl })),
+    );
+    expect(statuses.get(episode.id)?.status).toBe("ready");
   });
 
   it("aborts a download removed before the response, without saving or reporting failure", async () => {
