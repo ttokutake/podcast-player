@@ -52,4 +52,4 @@ RSSや保存済みJSONは入力側で形式を確認し、画面と再生処理�
 
 細かい条件分岐の組み合わせは単体か結合で検証し、E2Eは実ブラウザでしか確認できない主要操作に絞ります。自動テストでは決まったフィードと音源を使います。実際の配信元との疎通は、[Mark Tonight NTRのRSS](https://anchor.fm/s/10c0ff8b8/podcast/rss)で手動確認します。
 
-CIでは固定ロックファイルで依存を取得し、`pnpm check`、単体・結合テスト、`pnpm build`、ChromiumのE2Eを実行します。
+CIでは固定ロックファイルで依存を取得し、lint・整形、型チェック、単体・結合テスト、本番ビルド、ChromiumのE2Eを個別のステップで実行します。ローカルの `pnpm check` は `pnpm lint` と `pnpm typecheck` を連続で実行します。
