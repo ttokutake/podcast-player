@@ -1,16 +1,15 @@
 export type PlaybackState = {
   episodeId: string;
-  speed: number;
   positions: Record<string, number>;
+  played: string[];
 };
 
 export const defaultPlayback: PlaybackState = {
-  episodeId: "morning",
-  speed: 1,
+  episodeId: "",
   positions: {},
+  played: [],
 };
 
-export const speeds = [0.75, 1, 1.25, 1.5, 2];
 const storageKey = "podcast-player:v1";
 
 export function parsePlayback(raw: string | null): PlaybackState {
@@ -26,8 +25,10 @@ export function parsePlayback(raw: string | null): PlaybackState {
         typeof data.episodeId === "string"
           ? data.episodeId
           : defaultPlayback.episodeId,
-      speed: speeds.includes(data.speed) ? data.speed : defaultPlayback.speed,
       positions: Object.fromEntries(entries),
+      played: Array.isArray(data.played)
+        ? data.played.filter((id: unknown) => typeof id === "string")
+        : [],
     };
   } catch {
     return defaultPlayback;
@@ -45,13 +46,8 @@ export function readPlayback(): PlaybackState {
 export function writePlayback(state: PlaybackState) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
+    return true;
   } catch {
-    // Playback remains usable when storage is unavailable.
+    return false;
   }
-}
-
-export function clampPosition(position: number, duration: number) {
-  return Number.isFinite(duration)
-    ? Math.min(Math.max(0, position), duration)
-    : 0;
 }

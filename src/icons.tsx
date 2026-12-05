@@ -1,0 +1,73 @@
+type IconName =
+  | "play"
+  | "pause"
+  | "back"
+  | "forward"
+  | "check"
+  | "undo"
+  | "trash"
+  | "playlist-add"
+  | "playlist-added"
+  | "spinner"
+  | "download-ready"
+  | "download-error";
+
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg
+      className="icon"
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {name === "play" && (
+        <path d="M8 4.75 20 12 8 19.25Z" fill="currentColor" stroke="none" />
+      )}
+      {name === "pause" && <path d="M9 5v14m6-14v14" strokeWidth="3" />}
+      {(name === "back" || name === "forward") && (
+        <>
+          <path
+            d="M20 3.5v5h-5m5 0a8.5 8.5 0 1 0 .45 7"
+            transform={
+              name === "back" ? "translate(24 0) scale(-1 1)" : undefined
+            }
+          />
+          <text
+            x="12"
+            y="15.5"
+            textAnchor="middle"
+            fill="currentColor"
+            stroke="none"
+            fontSize="8.5"
+            fontWeight="750"
+          >
+            10
+          </text>
+        </>
+      )}
+      {name === "check" && <path d="m5 12 4.5 4.5L19 7" />}
+      {name === "undo" && <path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2" />}
+      {name === "trash" && (
+        <path d="M4 6h16m-14 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7" />
+      )}
+      {(name === "playlist-add" || name === "playlist-added") && (
+        <path d="M3 6h10M3 12h10M3 18h10" />
+      )}
+      {name === "playlist-add" && <path d="M19 1v8m-4-4h8" />}
+      {name === "playlist-added" && <path d="m15.5 6 2.5 2.5L23 3" />}
+      {name === "spinner" && (
+        <>
+          <path className="download-ring" d="M12 3a9 9 0 1 1-9 9" />
+          <path d="M12 8v8m-3-3 3 3 3-3" />
+        </>
+      )}
+      {name === "download-ready" && <path d="m7 9 3 3 6-6M4 15v4h16v-4" />}
+      {name === "download-error" && <path d="M12 7v5m0 3h.01M4 15v4h16v-4" />}
+    </svg>
+  );
+}

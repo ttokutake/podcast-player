@@ -1,0 +1,23 @@
+import { useEffect, useState } from "react";
+import type { PlaylistEpisode } from "./catalog";
+import { createDownloadManager, type Download } from "./download-manager";
+
+export function useEpisodeDownloads(playlist: PlaylistEpisode[]) {
+  const [downloads, setDownloads] = useState(new Map<string, Download>());
+  const [sync] = useState(() =>
+    createDownloadManager((id, download) => {
+      setDownloads((previous) => {
+        if (!download && !previous.has(id)) return previous;
+        const next = new Map(previous);
+        if (download) next.set(id, download);
+        else next.delete(id);
+        return next;
+      });
+    }),
+  );
+
+  useEffect(() => {
+    void sync(playlist);
+  }, [playlist, sync]);
+  return downloads;
+}

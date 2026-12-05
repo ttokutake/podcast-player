@@ -1,0 +1,305 @@
+import { expect, type Page, test } from "@playwright/test";
+import { serveTestAudio } from "./audio-fixture";
+
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
+function feed(title: string, days: number[]) {
+  return `<rss version="2.0" xmlns:pod="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>${title}</title>${days
+    .map(
+      (day) =>
+        `<item><title>${title} ${day}</title><guid>${day}</guid><pubDate>${new Date(Date.UTC(2026, 0, day)).toUTCString()}</pubDate><enclosure url="/test-audio.wav" type="audio/wav"/>${day % 2 ? `<pod:episode>${day + 100}</pod:episode>` : ""}</item>`,
+    )
+    .join("")}</channel></rss>`;
+}
+
+async function subscribe(page: Page, path: string, title: string) {
+  await page
+    .getByLabel("RSSフィードのURL")
+    .fill(new URL(path, page.url()).href);
+  await page.getByRole("button", { name: "番組を追加", exact: true }).click();
+  await expect(
+    page.locator("summary").getByText(title, { exact: true }),
+  ).toBeVisible();
+}
+
+test("registers feeds and lets listeners manage what appears in latest", async ({
+  page,
+}) => {
+  await page.route("**/invalid.xml", (route) =>
+    route.fulfill({
+      contentType: "application/rss+xml",
+      body: "<rss>",
+    }),
+  );
+  for (const [path, title, days] of [
+    ["feed-a", "番組A", [1, 3, 9, 5, 7]],
+    ["feed-b", "番組B", [8, 4]],
+  ] as const) {
+    await page.route(`**/${path}.xml`, (route) =>
+      route.fulfill({
+        contentType: "application/rss+xml",
+        body: feed(title, [...days]),
+      }),
+    );
+  }
+  await page.goto("/");
+  await page
+    .getByLabel("RSSフィードのURL")
+    .fill(new URL("/invalid.xml", page.url()).href);
+  await page.getByRole("button", { name: "番組を追加", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("有効なRSSフィード");
+  await subscribe(page, "/feed-a.xml", "番組A");
+  await subscribe(page, "/feed-b.xml", "番組B");
+
+  await page.getByRole("button", { name: "新着", exact: true }).click();
+  const latest = page.getByRole("region", { name: "新着エピソード" });
+  const titles = latest.locator("li strong");
+  await expect(titles).toHaveText([
+    "番組A 9",
+    "番組B 8",
+    "番組A 7",
+    "番組A 5",
+    "番組B 4",
+    "番組A 3",
+  ]);
+  await latest.getByRole("button", { name: /^番組A 9/ }).click();
+  const player = page.getByRole("region", { name: "プレイヤー" });
+  await expect(player).toContainText("#109");
+  await expect(
+    player.getByRole("button", { name: "再生", exact: true }),
+  ).toBeDisabled();
+  await latest
+    .getByRole("button", { name: "再生済み: 番組A 9", exact: true })
+    .click();
+  await expect(titles.first()).toHaveText("番組B 8");
+
+  await page.reload();
+  await page.locator("summary").getByText("番組A", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "未再生に戻す: 番組A 9", exact: true })
+    .click();
+  await page.getByRole("button", { name: "新着", exact: true }).click();
+  await expect(titles.first()).toHaveText("番組A 9");
+});
+
+test("removing a playing show clears its files and retains a removable re-subscription suggestion", async ({
+  page,
+}) => {
+  await serveTestAudio(page);
+  for (const [path, title, day] of [
+    ["remove", "削除対象", 1],
+    ["keep", "残す番組", 2],
+  ] as const) {
+    await page.route(`**/${path}.xml`, (route) =>
+      route.fulfill({
+        contentType: "application/rss+xml",
+        body: feed(title, [day]),
+      }),
+    );
+  }
+  await page.goto("/");
+  await subscribe(page, "/remove.xml", "削除対象");
+  await subscribe(page, "/keep.xml", "残す番組");
+  await page.locator("summary").getByText("削除対象", { exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "プレイリストに追加: 削除対象 1",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "新着", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "プレイリストに追加: 残す番組 2",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  const list = page.getByRole("region", { name: "プレイリスト", exact: true });
+  await expect(list.locator("li strong")).toHaveText([
+    "削除対象 1",
+    "残す番組 2",
+  ]);
+  await expect(
+    list.getByRole("img", { name: "ダウンロード済み", exact: true }),
+  ).toHaveCount(2);
+  await list.getByRole("button", { name: /^削除対象 1/ }).click();
+  await expect(
+    page.getByRole("button", { name: "一時停止", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "番組", exact: true }).click();
+  await page
+    .getByRole("button", { name: "番組を削除: 削除対象", exact: true })
+    .click();
+  await expect(page.locator("audio")).toHaveCount(0);
+  const savedUrls = () =>
+    page.evaluate(async () => {
+      const cache = await caches.open("podcast-player:audio:v1");
+      return (await cache.keys()).map(
+        ({ url }) =>
+          new URL(
+            JSON.parse(new URL(url).searchParams.get("episode") ?? "[]")[0],
+          ).pathname,
+      );
+    });
+  await expect.poll(savedUrls).toEqual(["/keep.xml"]);
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(list.locator("li strong")).toHaveText(["残す番組 2"]);
+
+  await page.reload();
+  const input = page.getByLabel("RSSフィードのURL");
+  await input.fill("削除対象");
+  const candidates = page.getByRole("list", { name: "以前登録した番組" });
+  await candidates.getByRole("button", { name: /^削除対象 http/ }).click();
+  await expect(input).toHaveValue(new URL("/remove.xml", page.url()).href);
+  await input.fill("削除対象");
+  await candidates
+    .getByRole("button", { name: "再登録候補を削除: 削除対象", exact: true })
+    .click();
+  await page.reload();
+  await input.fill("削除対象");
+  await expect(candidates).toHaveCount(0);
+});
+
+test("plays from the selected playlist position and stops at the end", async ({
+  page,
+}) => {
+  await serveTestAudio(page);
+  await page.route("**/queue-feed.xml", (route) =>
+    route.fulfill({
+      contentType: "application/rss+xml",
+      body: feed("連続再生", [1, 2, 3]),
+    }),
+  );
+  await page.goto("/");
+  await page
+    .getByLabel("RSSフィードのURL")
+    .fill(new URL("/queue-feed.xml", page.url()).href);
+  await page.getByRole("button", { name: "番組を追加" }).click();
+  await page.locator("summary").click();
+  for (const number of [1, 2, 3]) {
+    await page
+      .getByRole("button", {
+        name: `プレイリストに追加: 連続再生 ${number}`,
+        exact: true,
+      })
+      .click();
+  }
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  const list = page.getByRole("region", { name: "プレイリスト", exact: true });
+  const player = page.getByRole("region", { name: "プレイヤー" });
+  await expect(
+    list.getByRole("img", { name: "ダウンロード済み", exact: true }),
+  ).toHaveCount(3);
+  const playing = player.getByRole("button", { name: "一時停止", exact: true });
+  await list.getByRole("button", { name: /^連続再生 2/ }).click();
+  await expect(player.getByRole("heading")).toHaveText("連続再生 2");
+  await expect(playing).toBeVisible();
+  await expect(page.getByRole("slider")).toBeEnabled();
+  const media = player.locator("audio");
+  await media.evaluate((element) => {
+    const audio = element as HTMLAudioElement;
+    audio.currentTime = audio.duration - 0.1;
+  });
+  await expect(player.getByRole("heading")).toHaveText("連続再生 3");
+  await expect(playing).toBeVisible();
+  await expect(page.getByRole("slider")).toBeEnabled();
+  await media.evaluate((element) => {
+    const audio = element as HTMLAudioElement;
+    audio.currentTime = audio.duration - 0.1;
+  });
+  await expect(
+    player.getByRole("button", { name: "再生", exact: true }),
+  ).toBeDisabled();
+  await expect(player.getByRole("heading")).toHaveText("連続再生 3");
+});
+
+test.describe("mobile layout", () => {
+  test("keeps input widths and row controls aligned when a show expands", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.route("**/layout.xml", (route) =>
+      route.fulfill({
+        contentType: "application/rss+xml",
+        body: feed("長いタイトルのある番組", [1, 2, 3, 4, 5, 6, 7, 8]),
+      }),
+    );
+    await page.goto("/");
+    const input = page.getByLabel("RSSフィードのURL");
+    const submit = page.getByRole("button", {
+      name: "番組を追加",
+      exact: true,
+    });
+    await input.fill(new URL("/layout.xml", page.url()).href);
+    await submit.click();
+    const summary = page.locator("summary");
+    await expect(summary).toBeVisible();
+    const measurements = () =>
+      Promise.all(
+        [input, submit].map((locator) =>
+          locator.evaluate((element) => {
+            const { x, width } = element.getBoundingClientRect();
+            return { x, width };
+          }),
+        ),
+      );
+    const collapsed = await measurements();
+    const region = page.getByRole("region", { name: "番組", exact: true });
+    const hasOverflow = () =>
+      region.evaluate((element) => element.scrollHeight > element.clientHeight);
+    expect(await hasOverflow()).toBe(false);
+    const remove = region.getByRole("button", {
+      name: "番組を削除: 長いタイトルのある番組",
+      exact: true,
+    });
+    await expect(remove.locator("svg")).toBeVisible();
+    await expect(remove).toHaveText("");
+    const heading = await summary.boundingBox();
+    const trash = await remove.boundingBox();
+    expect(
+      heading &&
+        trash &&
+        trash.y >= heading.y &&
+        trash.y + trash.height <= heading.y + heading.height,
+    ).toBe(true);
+    await summary.click();
+    expect(await hasOverflow()).toBe(true);
+    expect(await measurements()).toEqual(collapsed);
+
+    const rows = region.locator(".episode-row");
+    const actionColumns = await rows.evaluateAll((elements) =>
+      elements.map((element) => {
+        const group = element.querySelector(".episode-actions");
+        const action = group?.getBoundingClientRect();
+        return [
+          action?.x,
+          action?.width,
+          action ? action.y - element.getBoundingClientRect().y : null,
+        ];
+      }),
+    );
+    expect(actionColumns).toHaveLength(8);
+    expect(
+      new Set(actionColumns.map((column) => JSON.stringify(column))).size,
+    ).toBe(1);
+    const add = rows
+      .first()
+      .getByRole("button", { name: /^プレイリストに追加:/ });
+    const played = rows.first().getByRole("button", { name: /^再生済み:/ });
+    await expect(add.locator("svg")).toBeVisible();
+    await expect(played.locator("svg")).toBeVisible();
+    await expect(add).toHaveText("");
+    await expect(played).toHaveText("");
+    const original = await add.boundingBox();
+    await add.click();
+    const added = rows
+      .first()
+      .getByRole("button", { name: /^プレイリストに追加済み:/ });
+    await expect(added).toBeDisabled();
+    expect((await added.boundingBox())?.width).toBe(original?.width);
+    await summary.click();
+    expect(await measurements()).toEqual(collapsed);
+  });
+});

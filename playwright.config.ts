@@ -7,7 +7,8 @@ export default defineConfig({
   use: { baseURL: url, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "pnpm preview --host 127.0.0.1 --port 4173 --strictPort",
+    command:
+      "pnpm preview --bypass-lock --host 127.0.0.1 --port 4173 --strictPort",
     url,
     reuseExistingServer: !process.env.CI,
   },

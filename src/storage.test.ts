@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPosition, defaultPlayback, parsePlayback } from "./storage";
+import { defaultPlayback, parsePlayback } from "./storage";
 
 describe("saved playback", () => {
   it("recovers from unreadable data", () => {
@@ -16,12 +16,8 @@ describe("saved playback", () => {
     );
     expect(state).toEqual({
       episodeId: "evening",
-      speed: 1.5,
       positions: { morning: 4.2, evening: 12 },
+      played: [],
     });
-  });
-
-  it("clamps saved positions to the available duration", () => {
-    expect(clampPosition(30, 24)).toBe(24);
   });
 });

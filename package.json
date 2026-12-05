@@ -10,6 +10,8 @@
     "build": "vite build",
     "check": "biome ci . && tsc --noEmit",
     "test": "vitest run src",
+    "test:unit": "vitest run src --exclude \"**/*.integration.test.ts\"",
+    "test:integration": "vitest run .integration.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
