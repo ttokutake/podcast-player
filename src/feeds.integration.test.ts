@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  feedRelayRoute,
+  feedSourceHeader,
+  relayRequest,
+} from "./audio-relay-route";
 import type { Show } from "./catalog";
 import { loadShow, refreshSubscriptions } from "./feeds";
 
@@ -16,6 +21,57 @@ const stale: Show = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("feed loading", () => {
+  it("uses the feed relay after a blocked fetch and resolves enclosures against the final URL", async () => {
+    const finalUrl = "https://publisher.example.com/podcast/feed.xml";
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(
+        new Response("<rss/>", {
+          headers: { [feedSourceHeader]: finalUrl },
+        }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("location", { hostname: "player.example.com" });
+    vi.stubGlobal(
+      "DOMParser",
+      class {
+        parseFromString() {
+          const item = {
+            querySelector: (selector: string) =>
+              selector === ":scope > enclosure"
+                ? {
+                    getAttribute: (name: string) =>
+                      name === "url" ? "episode.mp3" : null,
+                  }
+                : null,
+            getElementsByTagNameNS: () => [],
+          };
+          const channel = {
+            children: [],
+            querySelector: () => null,
+            querySelectorAll: () => [item],
+          };
+          return {
+            querySelector: (selector: string) =>
+              selector === "rss > channel" ? channel : null,
+          };
+        }
+      },
+    );
+    await expect(loadShow(current.url)).resolves.toMatchObject({
+      url: current.url,
+      episodes: [
+        { audioUrl: "https://publisher.example.com/podcast/episode.mp3" },
+      ],
+    });
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      feedRelayRoute,
+      expect.objectContaining(relayRequest({ feed: current.url })),
+    );
+  });
+
   it("reports an upstream HTTP error before attempting XML parsing", async () => {
     const fetch = vi
       .fn()

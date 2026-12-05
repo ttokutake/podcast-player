@@ -14,7 +14,7 @@ function feed(title: string, days: number[]) {
 
 async function subscribe(page: Page, path: string, title: string) {
   await page
-    .getByLabel("RSSフィードのURL")
+    .getByLabel("RSSフィードのURL", { exact: true })
     .fill(new URL(path, page.url()).href);
   await page.getByRole("button", { name: "番組を追加", exact: true }).click();
   await expect(
@@ -44,12 +44,23 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   }
   await page.goto("/");
   await page
-    .getByLabel("RSSフィードのURL")
+    .getByLabel("RSSフィードのURL", { exact: true })
     .fill(new URL("/invalid.xml", page.url()).href);
   await page.getByRole("button", { name: "番組を追加", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("有効なRSSフィード");
   await subscribe(page, "/feed-a.xml", "番組A");
   await subscribe(page, "/feed-b.xml", "番組B");
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page
+    .getByRole("button", { name: "RSSフィードのURLをコピー: 番組B" })
+    .click();
+  await expect(
+    page.getByText("RSSフィードのURLをコピーしました。"),
+  ).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    new URL("/feed-b.xml", page.url()).href,
+  );
 
   await page.getByRole("button", { name: "新着", exact: true }).click();
   const latest = page.getByRole("region", { name: "新着エピソード" });
@@ -148,7 +159,7 @@ test("removing a playing show clears its files and retains a removable re-subscr
   await expect(list.locator("li strong")).toHaveText(["残す番組 2"]);
 
   await page.reload();
-  const input = page.getByLabel("RSSフィードのURL");
+  const input = page.getByLabel("RSSフィードのURL", { exact: true });
   await input.fill("削除対象");
   const candidates = page.getByRole("list", { name: "以前登録した番組" });
   await candidates.getByRole("button", { name: /^削除対象 http/ }).click();
@@ -174,7 +185,7 @@ test("plays from the selected playlist position and stops at the end", async ({
   );
   await page.goto("/");
   await page
-    .getByLabel("RSSフィードのURL")
+    .getByLabel("RSSフィードのURL", { exact: true })
     .fill(new URL("/queue-feed.xml", page.url()).href);
   await page.getByRole("button", { name: "番組を追加" }).click();
   await page.locator("summary").click();
@@ -227,7 +238,7 @@ test.describe("mobile layout", () => {
       }),
     );
     await page.goto("/");
-    const input = page.getByLabel("RSSフィードのURL");
+    const input = page.getByLabel("RSSフィードのURL", { exact: true });
     const submit = page.getByRole("button", {
       name: "番組を追加",
       exact: true,

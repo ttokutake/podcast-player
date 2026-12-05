@@ -144,7 +144,7 @@ summary {
   grid-template-columns: 2.65rem minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.65rem;
-  padding-inline-end: 3.25rem;
+  padding-inline-end: calc(88px + 1rem);
 }
 .show-summary::after {
   content: "";
@@ -161,10 +161,12 @@ details[open] .show-summary::after {
 .show-summary + ul {
   margin-block-start: 0.25rem;
 }
-.show-delete {
+.show-actions {
   position: absolute;
   inset-block-start: 0.65rem;
   inset-inline-end: 0;
+  display: flex;
+  gap: 0.35rem;
 }
 .cover {
   position: relative;

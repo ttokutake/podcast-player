@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
   type Episode,
   findEpisode,
@@ -24,6 +24,23 @@ export function LibraryViews({
   renderEpisode: (item: Episode, details: string) => ReactNode;
   removeShow: (show: Show) => void;
 }) {
+  const [copyFeedback, setCopyFeedback] = useState<{
+    url: string;
+    message: string;
+  }>();
+
+  async function copyFeedUrl(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyFeedback({ url, message: "RSSフィードのURLをコピーしました。" });
+    } catch {
+      setCopyFeedback({
+        url,
+        message: "RSSフィードのURLをコピーできませんでした。",
+      });
+    }
+  }
+
   const {
     addShow,
     busy,
@@ -107,15 +124,33 @@ export function LibraryViews({
                   )}
                 </ul>
               </details>
-              <button
-                className="episode-action show-delete"
-                type="button"
-                aria-label={`番組を削除: ${show.title}`}
-                disabled={busy}
-                onClick={() => removeShow(show)}
-              >
-                <Icon name="trash" />
-              </button>
+              <div className="show-actions">
+                <button
+                  className="episode-action"
+                  type="button"
+                  aria-label={`RSSフィードのURLをコピー: ${show.title}`}
+                  title="RSSフィードのURLをコピー"
+                  onClick={() => void copyFeedUrl(show.url)}
+                >
+                  <Icon name="copy" />
+                </button>
+                <button
+                  className="episode-action"
+                  type="button"
+                  aria-label={`番組を削除: ${show.title}`}
+                  disabled={busy}
+                  onClick={() => {
+                    if (copyFeedback?.url === show.url)
+                      setCopyFeedback(undefined);
+                    removeShow(show);
+                  }}
+                >
+                  <Icon name="trash" />
+                </button>
+              </div>
+              <div role="status">
+                {copyFeedback?.url === show.url && copyFeedback.message}
+              </div>
             </div>
           ))}
           {shows.length === 0 && (
