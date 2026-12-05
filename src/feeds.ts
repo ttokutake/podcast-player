@@ -28,12 +28,16 @@ async function fetchFeed(url: string) {
   return { response, baseUrl: response.headers.get(feedSourceHeader) || url };
 }
 
-export async function loadShow(url: string): Promise<Show> {
+export async function loadShow(
+  url: string,
+  { keepSubscriptionUrl = false } = {},
+): Promise<Show> {
   const { response, baseUrl } = await fetchFeed(url);
   if (!response.ok)
     throw new Error(
       `フィードの取得に失敗しました（HTTP ${response.status}）。`,
     );
+  const showUrl = keepSubscriptionUrl ? url : webUrl(baseUrl);
   const xml = new DOMParser().parseFromString(
     await response.text(),
     "application/xml",
@@ -57,7 +61,7 @@ export async function loadShow(url: string): Promise<Show> {
     try {
       const audioUrl = webUrl(source, baseUrl);
       const guid = item.querySelector(":scope > guid")?.textContent?.trim();
-      const id = episodeId(url, guid || audioUrl);
+      const id = episodeId(showUrl, guid || audioUrl);
       const date = Date.parse(
         item.querySelector(":scope > pubDate")?.textContent ?? "",
       );
@@ -101,11 +105,11 @@ export async function loadShow(url: string): Promise<Show> {
   }
 
   return {
-    url,
+    url: showUrl,
     artworkUrl,
     title:
       channel.querySelector(":scope > title")?.textContent?.trim() ||
-      new URL(url).hostname,
+      new URL(showUrl).hostname,
     episodes: [...episodes.values()].sort(
       (a, b) => b.publishedAt - a.publishedAt,
     ),
@@ -114,7 +118,8 @@ export async function loadShow(url: string): Promise<Show> {
 
 export async function refreshSubscriptions(
   shows: Show[],
-  fetchShow = loadShow,
+  fetchShow: (url: string) => Promise<Show> = (url) =>
+    loadShow(url, { keepSubscriptionUrl: true }),
 ) {
   const results = await Promise.allSettled(
     shows.map(({ url }) => fetchShow(url)),

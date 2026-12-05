@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import { serveTestAudio } from "./audio-fixture";
 
@@ -91,6 +93,60 @@ test("registers feeds and lets listeners manage what appears in latest", async (
     .click();
   await page.getByRole("button", { name: "新着", exact: true }).click();
   await expect(titles.first()).toHaveText("番組A 9");
+});
+
+test("registers the final feed URL and rejects duplicate aliases", async ({
+  page,
+}) => {
+  const server = createServer((request, response) => {
+    response.setHeader("access-control-allow-origin", "*");
+    if (request.url === "/alias.xml") {
+      response.writeHead(301, { location: "/feed.xml" }).end();
+    } else {
+      response
+        .writeHead(200, { "content-type": "application/rss+xml" })
+        .end(feed("転送先の番組", [1]));
+    }
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("Feed server did not bind a TCP port.");
+    const origin = `http://127.0.0.1:${address.port}`;
+    const alias = `${origin}/alias.xml`;
+    const final = `${origin}/feed.xml`;
+    await page.goto("/");
+    await subscribe(page, alias, "転送先の番組");
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page
+      .getByRole("button", { name: "RSSフィードのURLをコピー: 転送先の番組" })
+      .click();
+    await expect(
+      page.getByText("RSSフィードのURLをコピーしました。"),
+    ).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      final,
+    );
+    for (const url of [final, alias]) {
+      await page
+        .getByRole("textbox", { name: "RSSフィードのURL", exact: true })
+        .fill(url);
+      await page
+        .getByRole("button", { name: "番組を追加", exact: true })
+        .click();
+      await expect(page.getByRole("alert")).toContainText(
+        "この番組は登録済みです。",
+      );
+      await expect(page.locator("summary")).toHaveCount(1);
+    }
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
 });
 
 test("removing a playing show clears its files and retains a removable re-subscription suggestion", async ({

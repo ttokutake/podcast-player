@@ -60,9 +60,15 @@ describe("feed loading", () => {
       },
     );
     await expect(loadShow(current.url)).resolves.toMatchObject({
-      url: current.url,
+      url: finalUrl,
       episodes: [
-        { audioUrl: "https://publisher.example.com/podcast/episode.mp3" },
+        {
+          id: JSON.stringify([
+            finalUrl,
+            "https://publisher.example.com/podcast/episode.mp3",
+          ]),
+          audioUrl: "https://publisher.example.com/podcast/episode.mp3",
+        },
       ],
     });
     expect(fetch).toHaveBeenNthCalledWith(
@@ -70,6 +76,27 @@ describe("feed loading", () => {
       feedRelayRoute,
       expect.objectContaining(relayRequest({ feed: current.url })),
     );
+    fetch
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(
+        new Response("<rss/>", { headers: { [feedSourceHeader]: finalUrl } }),
+      );
+    await expect(refreshSubscriptions([current])).resolves.toMatchObject({
+      shows: [
+        {
+          url: current.url,
+          episodes: [
+            {
+              id: JSON.stringify([
+                current.url,
+                "https://publisher.example.com/podcast/episode.mp3",
+              ]),
+            },
+          ],
+        },
+      ],
+      failed: [],
+    });
   });
 
   it("reports an upstream HTTP error before attempting XML parsing", async () => {
