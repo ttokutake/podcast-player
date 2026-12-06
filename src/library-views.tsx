@@ -37,7 +37,8 @@ export function LibraryViews({
 
   const { busy, feedError, playlist, playlistError, refreshShows, shows } =
     library;
-  const latest = view === "latest" ? newestEpisodes(shows, played) : [];
+  const latest =
+    view === "latest" ? newestEpisodes(shows, played, Date.now()) : [];
   return (
     <>
       {view === "shows" ? (

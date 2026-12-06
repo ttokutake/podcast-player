@@ -26,13 +26,43 @@ describe("catalog rules", () => {
   it("takes the latest four per show, hides played episodes, and orders the rest oldest first", () => {
     const first = show("First", [9, 7, 5, 3, 1]);
     const second = show("Second", [8, 4]);
-    const latest = newestEpisodes([first, second], [first.episodes[0].id]);
+    const latest = newestEpisodes(
+      [first, second],
+      [first.episodes[0].id],
+      Date.UTC(2026, 0, 20),
+    );
     expect(latest.map(({ episode }) => episode.title)).toEqual([
       "First 3",
       "Second 4",
       "First 5",
       "First 7",
       "Second 8",
+    ]);
+  });
+
+  it("includes unplayed episodes through the seven-day boundary beyond the latest four", () => {
+    const now = Date.UTC(2026, 0, 20, 12);
+    const weekAgo = Date.UTC(2026, 0, 13, 12);
+    const recent = show("Recent", [
+      now,
+      now - 1,
+      now - 2,
+      now - 3,
+      weekAgo + 1,
+      weekAgo,
+      weekAgo - 1,
+      0,
+    ]);
+    const old = show("Old", [9, 7]);
+    const latest = newestEpisodes([recent, old], [recent.episodes[4].id], now);
+    expect(latest.map(({ episode }) => episode.publishedAt)).toEqual([
+      7,
+      9,
+      weekAgo,
+      now - 3,
+      now - 2,
+      now - 1,
+      now,
     ]);
   });
 

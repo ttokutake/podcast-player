@@ -85,14 +85,17 @@ export function App() {
               ? playlist.filter(({ id }) => id !== item.id)
               : [...playlist, { ...item, downloadReleased: false }];
           const saved = library.savePlaylist(next);
-          if (saved) player.playlistChanged(next);
           if (view === "playlist") {
+            if (saved && player.playlistEpisodeRemoved(item.id, next)) {
+              setPlayerExpanded(false);
+            }
             notify(
               saved
                 ? "プレイリストから削除しました。"
                 : "プレイリストからの削除を保存できませんでした。",
             );
           } else {
+            if (saved) player.playlistChanged(next);
             notify(
               saved
                 ? "プレイリストに追加しました。ダウンロードを開始します。"
