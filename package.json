@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck",
     "test": "vitest run src",
+    "test:coverage": "vitest run src --coverage",
     "test:unit": "vitest run src --exclude \"**/*.integration.test.ts\"",
     "test:integration": "vitest run .integration.test.ts",
     "test:e2e": "playwright test"
@@ -27,6 +28,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.0",
+    "@vitest/coverage-v8": "4.1.12",
     "saxes": "6.0.0",
     "typescript": "^6.0.0",
     "vite": "~8.4.0",

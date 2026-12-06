@@ -6,7 +6,7 @@
 
 | コード                                       | 責務                                                                                                                       |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `catalog.ts`                                 | 新着の抽出、RSS履歴の絞り込み、番組削除時の状態計算。新着の期間判定には呼び出し元から現在時刻を渡す。                      |
+| `catalog.ts`                                 | 新着の抽出と番組削除時の状態計算。新着の期間判定には呼び出し元から現在時刻を渡す。                                         |
 | `use-library.ts`、`feeds.ts`                 | 購読と更新を管理し、RSSを正規化した番組データに変換する。更新時は登録URLを保ち、既存のエピソードIDが変わるのを防ぐ。       |
 | `playback-rules.ts`、`use-playback.ts`       | シークと連続再生の計算、音声要素の操作、再生位置の更新。選択中の項目が削除されたら、連続再生の位置と音声ソースも解除する。 |
 | `download-manager.ts`、`downloads.ts`        | プレイリストと音声キャッシュを同期する。書き込み中に削除された項目は、書き込み完了を待ってキャッシュを消す。               |
@@ -22,7 +22,6 @@
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `podcast-player:shows:v1`        | 番組の配列。各番組に登録URL、番組名、任意の画像URL、取得済みエピソードを持つ。                                                                   |
 | `podcast-player:playlist:v1`     | 表示・再生順のエピソード配列。各項目の `downloadReleased` が真なら音声キャッシュの保持対象から外れる。旧データでこの項目がなければ真として読む。 |
-| `podcast-player:feed-history:v1` | 番組名とRSS URLの配列。登録済みの番組を削除した後も残る。                                                                                        |
 | `podcast-player:v1`              | 選択中の `episodeId`、IDをキーとする再生位置 `positions`、再生済みIDの配列 `played`。再生位置の単位は秒。                                        |
 | `podcast-player:last-refresh:v1` | 新着の更新を最後に試みた時刻。Unix時刻のミリ秒。                                                                                                 |
 | `podcast-player:volume:v1`       | 0〜1の数値。未保存または無効な値は1として読む。                                                                                                  |
@@ -46,6 +45,21 @@
 | 結合 | `pnpm test:integration` | 保存と復元、部分的な書き込み失敗、キャッシュ削除、中継のアクセス制限 |
 | E2E  | `pnpm test:e2e`         | 番組登録、連続再生、再生中・一時停止中の削除、幅320pxでの表示        |
 
-`pnpm test` は単体・結合をまとめて実行します。ローカルのE2Eは、`pnpm build` と `pnpm exec playwright install chromium` のあとに実行します。配信元との手動疎通には [Mark Tonight NTRのRSS](https://anchor.fm/s/10c0ff8b8/podcast/rss) を使います。
+`pnpm test` は単体・結合をまとめて実行します。`pnpm test:coverage` はV8で計測し、HTMLレポートを `coverage/index.html` に出力します。番組・保存・音声キャッシュの処理と中継サーバーを合わせて、文・分岐・関数・行のどれかが80%を下回るとCIが失敗します。Reactコンポーネントとブラウザで実行されるフックはPlaywrightのE2Eで検証し、その実行結果はV8レポートに合算しません。
 
-GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テスト、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、Cloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。PRのプレビューと `main` の本番ビルドは別のチェックです。
+ローカルのE2Eは、`pnpm build` と `pnpm exec playwright install chromium` のあとに実行します。配信元との手動疎通には [Mark Tonight NTRのRSS](https://anchor.fm/s/10c0ff8b8/podcast/rss) を使います。
+
+GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、Alloyのモデル検査、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、Cloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。PRのプレビューと `main` の本番ビルドは別のチェックです。
+
+### Alloyによる再生完了のモデル検査
+
+[`playlist-completion.als`](playlist-completion.als) は、再生完了の直前と直後を最大5話で比較します。再生済みの記録と新着・プレイリスト・音声キャッシュからの削除、残る項目の順番、次話の選択を検査します。途中の話から次へ進む例と、最後の話で停止する例も探索します。ブラウザや実装との対応はE2Eテストで確認します。
+
+[Alloy 6.2.0のJAR](https://github.com/AlloyTools/org.alloytools.alloy/releases/tag/v6.2.0) とJava 17以降で実行できます。リポジトリ直下で以下を実行し、2件の `check` が `UNSAT`、2件の `run` が `SAT` になることを確認します。再実行する場合は別の出力先を指定してください。CIではJARのSHA-256と各コマンドの結果を検証します。
+
+```sh
+java -jar org.alloytools.alloy.dist.jar exec -c CompletionUpdatesEveryView -n -t none -o .alloy/views docs/playlist-completion.als
+java -jar org.alloytools.alloy.dist.jar exec -c CompletionPreservesOrderAndAdvances -n -t none -o .alloy/order docs/playlist-completion.als
+java -jar org.alloytools.alloy.dist.jar exec -c completeFromMiddle -n -t none -o .alloy/middle docs/playlist-completion.als
+java -jar org.alloytools.alloy.dist.jar exec -c completeLast -n -t none -o .alloy/last docs/playlist-completion.als
+```

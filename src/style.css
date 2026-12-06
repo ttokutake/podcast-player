@@ -139,11 +139,6 @@ summary {
   border: 1px solid var(--line);
   border-radius: 0.5rem;
 }
-.feed-candidates {
-  margin: 0;
-  max-block-size: 14rem;
-  overflow-y: auto;
-}
 .feed-form .toolbar-button {
   background: var(--green);
   color: var(--surface);
@@ -219,7 +214,7 @@ details[open] .show-summary::after {
 .episode-text > * {
   display: block;
 }
-:where(.episode-text, .feed-candidates .episode) > span {
+.episode-text > span {
   color: var(--muted);
   font-size: 0.78rem;
 }
@@ -263,16 +258,6 @@ details[open] .show-summary::after {
 }
 .episode-action[data-played] {
   color: var(--muted);
-}
-.feed-candidates .episode-row {
-  grid-template-columns: minmax(0, 1fr) 44px;
-  align-items: center;
-}
-.feed-candidates .episode {
-  display: block;
-}
-.feed-candidates .episode > * {
-  display: block;
 }
 .episode-action .icon {
   inline-size: 1.25rem;
@@ -497,12 +482,10 @@ input[type="range"] {
 }
 
 .playlist .episode-row:has(.reorder-handle) {
-  grid-template-columns: minmax(0, 1fr) 132px;
-}
-.playlist .episode-actions:has(.reorder-handle) {
-  grid-template-columns: repeat(3, 44px);
+  grid-template-columns: 44px minmax(0, 1fr) 88px;
 }
 .reorder-handle {
+  align-self: center;
   touch-action: none;
   cursor: grab;
 }
@@ -511,4 +494,22 @@ input[type="range"] {
 }
 .episode-row[data-dragging] .reorder-handle {
   cursor: grabbing;
+}
+.episode-row[data-drop-edge] {
+  position: relative;
+}
+.episode-row[data-drop-edge]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  block-size: 3px;
+  background: var(--green);
+  pointer-events: none;
+}
+.episode-row[data-drop-edge="before"]::after {
+  inset-block-start: -1px;
+}
+.episode-row[data-drop-edge="after"]::after {
+  inset-block-end: -2px;
 }

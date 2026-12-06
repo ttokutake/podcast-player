@@ -15,7 +15,6 @@ export type Show = {
   artworkUrl?: string;
   episodes: Episode[];
 };
-export type FeedHistoryEntry = Pick<Show, "title" | "url">;
 
 export function webUrl(value: string, base?: string) {
   const url = new URL(value, base);
@@ -72,26 +71,6 @@ export function subscriptionUrl(input: string, shows: Show[]) {
   if (shows.some((show) => show.url === url))
     throw new Error("この番組は登録済みです。");
   return url;
-}
-
-export function suggestFeeds(
-  history: FeedHistoryEntry[],
-  shows: Show[],
-  input: string,
-) {
-  const value = input.trim();
-  const query = value.toLowerCase();
-  if (!query) return [];
-  const registered = new Set(shows.map(({ url }) => url));
-  return history
-    .filter(
-      ({ title, url }) =>
-        url !== value &&
-        !registered.has(url) &&
-        (title.toLowerCase().includes(query) ||
-          url.toLowerCase().includes(query)),
-    )
-    .slice(0, 5);
 }
 
 export function removeShowData(
