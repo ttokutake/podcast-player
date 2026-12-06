@@ -119,9 +119,34 @@ export function usePlayback(
     );
   }
 
+  function playlistEpisodeRemoved(id: string, next: PlaylistEpisode[]) {
+    if (
+      episode?.id !== id ||
+      audio.current?.paused !== false ||
+      audio.current.ended
+    ) {
+      playlistChanged(next);
+      return false;
+    }
+
+    const state = current.current;
+    const positions = { ...state.positions };
+    delete positions[id];
+    closePlayer();
+    update({
+      episodeId: "",
+      positions,
+      played: state.played.filter((playedId) => playedId !== id),
+    });
+    return true;
+  }
+
   function showRemoved(url: string, playback: PlaybackState) {
     replacePlayback(playback);
-    if (!episode || !episodeBelongsToShow(episode.id, url)) return;
+    if (episode && episodeBelongsToShow(episode.id, url)) closePlayer();
+  }
+
+  function closePlayer() {
     loadedEpisode.current = null;
     nextPlaylistIndex.current = null;
     audio.current?.pause();
@@ -260,6 +285,7 @@ export function usePlayback(
     selectEpisode,
     setEpisodePlayed,
     playlistChanged,
+    playlistEpisodeRemoved,
     showRemoved,
     togglePlayback,
     seekTo,

@@ -45,13 +45,18 @@ export function findEpisode(shows: Show[], id: string) {
   }
   return undefined;
 }
-export function newestEpisodes(shows: Show[], played: string[]) {
+export function newestEpisodes(shows: Show[], played: string[], now: number) {
+  const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
   const completed = new Set(played);
   return shows
     .flatMap((show) =>
       show.episodes
-        .slice(0, 4)
-        .filter((episode) => !completed.has(episode.id))
+        .filter(
+          (episode, index) =>
+            !completed.has(episode.id) &&
+            (index < 4 ||
+              (episode.publishedAt >= weekAgo && episode.publishedAt <= now)),
+        )
         .map((episode) => ({ episode, show })),
     )
     .sort((a, b) => a.episode.publishedAt - b.episode.publishedAt);

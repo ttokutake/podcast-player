@@ -210,14 +210,42 @@ test("saves playlist audio and removes the files on completion or removal", asyn
       )
       .toBeGreaterThan(0);
     await expect.poll(savedCount).toBe(1);
+    const savedPlayback = () =>
+      page.evaluate(() =>
+        JSON.parse(localStorage.getItem("podcast-player:v1") ?? "{}"),
+      );
+    const morning = JSON.stringify([
+      new URL("/test-show.xml", page.url()).href,
+      "0",
+    ]);
+    const evening = JSON.stringify([
+      new URL("/test-show.xml", page.url()).href,
+      "1",
+    ]);
+    await media.evaluate((audio: HTMLAudioElement) => {
+      audio.currentTime = 12;
+    });
+    await expect
+      .poll(async () => (await savedPlayback()).positions?.[evening])
+      .toBeGreaterThanOrEqual(12);
+    await expect(
+      page.getByRole("button", { name: "一時停止", exact: true }),
+    ).toBeVisible();
     await page
       .getByRole("button", {
         name: "プレイリストから削除: 夕方のエピソード",
         exact: true,
       })
       .click();
+    await expect(player).toHaveCount(0);
     await expect.poll(savedCount).toBe(0);
+    const playback = await savedPlayback();
+    expect(playback.episodeId).toBe("");
+    expect(playback.positions[evening]).toBeUndefined();
+    expect(playback.positions[morning]).toBeGreaterThan(0);
+    expect(playback.played).toEqual([morning]);
     await page.reload();
+    await expect(player).toHaveCount(0);
     await page
       .getByRole("button", { name: "プレイリスト", exact: true })
       .click();
