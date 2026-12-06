@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   episodeId,
+  findEpisode,
+  movePlaylistEpisode,
   newestEpisodes,
   removeShowData,
   type Show,
@@ -23,6 +25,31 @@ function show(name: string, dates: number[] = []): Show {
 }
 
 describe("catalog rules", () => {
+  it("finds an episode and its show after checking earlier subscriptions", () => {
+    const target = show("Target", [2]);
+    const [episode] = target.episodes;
+    const shows = [show("Other", [2]), target];
+    expect(findEpisode(shows, episode.id)).toEqual({ episode, show: target });
+    expect(findEpisode(shows, "removed-id")).toBeUndefined();
+  });
+
+  it("moves an episode in both directions and leaves invalid moves untouched", () => {
+    const playlist = show("Queue", [3, 2, 1]).episodes;
+    const [first, second, third] = playlist;
+    expect(movePlaylistEpisode(playlist, first.id, third.id)).toEqual([
+      second,
+      third,
+      first,
+    ]);
+    expect(movePlaylistEpisode(playlist, third.id, first.id)).toEqual([
+      third,
+      first,
+      second,
+    ]);
+    expect(movePlaylistEpisode(playlist, first.id, first.id)).toBe(playlist);
+    expect(movePlaylistEpisode(playlist, "missing", first.id)).toBe(playlist);
+    expect(movePlaylistEpisode(playlist, first.id, "missing")).toBe(playlist);
+  });
   it("takes the latest four per show, hides played episodes, and orders the rest oldest first", () => {
     const first = show("First", [9, 7, 5, 3, 1]);
     const second = show("Second", [8, 4]);

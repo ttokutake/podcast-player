@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../server/worker";
-import { audioRelayRoute, relayRequest } from "./audio-relay-route";
+import {
+  audioRelayRoute,
+  feedRelayRoute,
+  feedSourceHeader,
+  relayRequest,
+} from "./audio-relay-route";
 
 const feed = "https://podcasts.example.com/feed.xml";
 const audio = "https://audio.example.com/episode.mp3";
 
-function request(source = feed, site = "same-origin") {
+function request(source = feed, site = "same-origin", route = audioRelayRoute) {
   const options = relayRequest({ feed: source, url: audio });
-  return new Request(`https://player.example.com${audioRelayRoute}`, {
+  return new Request(`https://player.example.com${route}`, {
     ...options,
     headers: {
       ...options.headers,
@@ -15,6 +20,35 @@ function request(source = feed, site = "same-origin") {
       "sec-fetch-site": site,
     },
   });
+}
+
+function stubRssRewriter(enclosures: Record<string, string>[] | null) {
+  type ElementHandler = (element: {
+    getAttribute: (name: string) => string | null;
+  }) => void;
+
+  vi.stubGlobal(
+    "HTMLRewriter",
+    class {
+      private selector = "";
+      private element?: ElementHandler;
+
+      on(selector: string, handler: { element: ElementHandler }) {
+        this.selector = selector;
+        this.element = handler.element;
+        return this;
+      }
+
+      transform(response: Response) {
+        if (enclosures === null) return response;
+        const elements = this.selector === "rss channel" ? [{}] : enclosures;
+        for (const attrs of elements) {
+          this.element?.({ getAttribute: (name) => attrs[name] ?? null });
+        }
+        return response;
+      }
+    },
+  );
 }
 
 function environment(ipAllowed = true, relayAllowed = true) {
@@ -27,6 +61,58 @@ function environment(ipAllowed = true, relayAllowed = true) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("public audio relay", () => {
+  it("streams a matching audio enclosure and ignores unusable entries", async () => {
+    stubRssRewriter([
+      {},
+      { url: audio, type: "video/mp4" },
+      { url: "ftp://example.com/episode.mp3" },
+      { url: audio, type: "Audio/MPEG" },
+      { url: "https://ignored.example.com/episode.mp3" },
+    ]);
+    const upstream = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("<rss/>"))
+      .mockResolvedValueOnce(
+        new Response("audio bytes", {
+          headers: { "content-type": "audio/mpeg; charset=binary" },
+        }),
+      );
+    vi.stubGlobal("fetch", upstream);
+    const response = await worker.fetch(request(), environment());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("audio/mpeg");
+    expect(await response.text()).toBe("audio bytes");
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(upstream.mock.calls[1][0]).toEqual(new URL(audio));
+  });
+
+  it.each([
+    [{ "content-type": "text/html" }, 502],
+    [{ "content-type": "audio/mpeg", "content-length": "536870913" }, 413],
+  ] as const)(
+    "rejects an unusable audio response (%o)",
+    async (headers, status) => {
+      stubRssRewriter([{ url: audio }]);
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(new Response("<rss/>"))
+          .mockResolvedValueOnce(new Response("unusable", { headers })),
+      );
+      expect((await worker.fetch(request(), environment())).status).toBe(
+        status,
+      );
+    },
+  );
+
+  it("does not request audio when the feed has no matching enclosure", async () => {
+    stubRssRewriter([{ url: "https://audio.example.com/other.mp3" }]);
+    const upstream = vi.fn(async () => new Response("<rss/>"));
+    vi.stubGlobal("fetch", upstream);
+    expect((await worker.fetch(request(), environment())).status).toBe(422);
+    expect(upstream).toHaveBeenCalledOnce();
+  });
   it.each([
     "http://podcasts.example.com/feed.xml",
     "https://127.0.0.1/feed.xml",
@@ -93,5 +179,46 @@ describe("public audio relay", () => {
     );
     expect(response.status).toBe(400);
     expect(upstream).not.toHaveBeenCalled();
+  });
+});
+
+describe("public RSS relay", () => {
+  it("keeps RSS bytes and reports the final URL after a redirect", async () => {
+    stubRssRewriter([]);
+    const xml = "<rss><channel/></rss>";
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 301,
+            headers: { location: "/real.xml" },
+          }),
+        )
+        .mockResolvedValueOnce(new Response(xml)),
+    );
+    const response = await worker.fetch(
+      request(feed, "same-origin", feedRelayRoute),
+      environment(),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get(feedSourceHeader)).toBe(
+      new URL("/real.xml", feed).href,
+    );
+    expect(await response.text()).toBe(xml);
+  });
+
+  it("rejects a response without an RSS channel", async () => {
+    stubRssRewriter(null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<html/>")),
+    );
+    const response = await worker.fetch(
+      request(feed, "same-origin", feedRelayRoute),
+      environment(),
+    );
+    expect(response.status).toBe(422);
   });
 });
