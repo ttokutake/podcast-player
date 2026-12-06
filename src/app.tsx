@@ -3,7 +3,8 @@ import { type Episode, movePlaylistEpisode, type Show } from "./catalog";
 import { requestDownloadPersistence, useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
 import { Icon } from "./icons";
-import { type LibraryView, LibraryViews } from "./library-views";
+import { readLibraryView, writeLibraryView } from "./library-storage";
+import { LibraryViews } from "./library-views";
 import { Player } from "./player";
 import { useLibrary } from "./use-library";
 import { usePlayback } from "./use-playback";
@@ -11,8 +12,8 @@ import { usePlayback } from "./use-playback";
 export function App() {
   const library = useLibrary();
   const { playlist, refreshShows, shows } = library;
-  const [view, setView] = useState<LibraryView>(() =>
-    shows.length ? "latest" : "shows",
+  const [view, setView] = useState(
+    () => readLibraryView() ?? (shows.length ? "latest" : "shows"),
   );
   const [playerExpanded, setPlayerExpanded] = useState(false);
   const [toast, setToast] = useState<{ message: string }>();
@@ -26,6 +27,7 @@ export function App() {
     void refreshShows();
   });
   useEffect(() => {
+    writeLibraryView(view);
     if (view === "latest") refreshLatest();
   }, [view]);
 

@@ -7,9 +7,8 @@ import {
 } from "./catalog";
 import { Cover, episodeDetails } from "./episode-presentation";
 import { Icon } from "./icons";
+import type { LibraryView } from "./library-storage";
 import type { useLibrary } from "./use-library";
-
-export type LibraryView = "shows" | "latest" | "playlist";
 
 export function LibraryViews({
   view,
