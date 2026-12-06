@@ -1,7 +1,9 @@
+import { useCallback, useState } from "react";
 import { findEpisode, type Show } from "./catalog";
 import { Cover, downloadLabels, episodeDetails } from "./episode-presentation";
 import { Icon } from "./icons";
 import { formatTime } from "./playback-rules";
+import { readVolume, writeVolume } from "./storage";
 import type { usePlayback } from "./use-playback";
 
 export function Player({
@@ -11,6 +13,13 @@ export function Player({
   player: ReturnType<typeof usePlayback>;
   shows: Show[];
 }) {
+  const [volume, setVolume] = useState(readVolume);
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const [canAdjustVolume] = useState(() => {
+    const media = new Audio();
+    media.volume = 0.5;
+    return media.volume === 0.5;
+  });
   const {
     audio,
     audioSource,
@@ -25,6 +34,13 @@ export function Player({
     skip,
     togglePlayback,
   } = player;
+  const attachAudio = useCallback(
+    (element: HTMLAudioElement | null) => {
+      audio.current = element;
+      if (element && canAdjustVolume) element.volume = volume;
+    },
+    [audio, canAdjustVolume, volume],
+  );
   if (!episode) return null;
   const match = findEpisode(shows, episode.id);
   const activeShow = match?.show;
@@ -49,7 +65,7 @@ export function Player({
       </div>
       {/* biome-ignore lint/a11y/useMediaCaption: RSS audio feeds may not provide captions. */}
       <audio
-        ref={audio}
+        ref={attachAudio}
         src={audioSource}
         preload="metadata"
         onLoadedMetadata={({ currentTarget }) =>
@@ -108,6 +124,38 @@ export function Player({
         >
           <Icon name="forward" />
         </button>
+        <button
+          className="volume"
+          type="button"
+          aria-label="音量調整"
+          aria-expanded={volumeOpen}
+          aria-controls="player-volume"
+          onClick={() => setVolumeOpen(!volumeOpen)}
+        >
+          <Icon name="volume" />
+        </button>
+      </div>
+      <div id="player-volume" hidden={!volumeOpen}>
+        {canAdjustVolume ? (
+          <input
+            aria-label="音量"
+            aria-valuetext={`${Math.round(volume * 100)}%`}
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={volume}
+            onChange={(event) => {
+              const next = event.currentTarget.valueAsNumber;
+              setVolume(next);
+              writeVolume(next);
+            }}
+          />
+        ) : (
+          <p className="playback-status">
+            端末の音量ボタンで調整してください。
+          </p>
+        )}
       </div>
       {!audioSource && !error && (
         <p className="playback-status" role="status">

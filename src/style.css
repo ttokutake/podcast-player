@@ -21,30 +21,15 @@ body {
 main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
   block-size: 100dvh;
   max-inline-size: 42rem;
   margin-inline: auto;
 }
-header,
 main > section,
 nav {
   padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
   padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
-}
-header {
-  padding-block: max(0.75rem, env(safe-area-inset-top)) 0.75rem;
-  border-bottom: 1px solid var(--line);
-}
-h1 {
-  font-family: Georgia, serif;
-  font-size: clamp(1.6rem, 6vw, 2.2rem);
-  letter-spacing: -0.04em;
-  margin: 0 0 0.65rem;
-}
-h2 {
-  font-size: 1.25rem;
-  margin: 0 0 0.85rem;
 }
 nav {
   grid-row: 4;
@@ -58,7 +43,8 @@ nav {
 main > section:not(.player) {
   overflow: auto;
   scrollbar-gutter: stable;
-  padding-block: 1rem max(1rem, env(safe-area-inset-bottom));
+  padding-block: max(1rem, env(safe-area-inset-top))
+    max(1rem, env(safe-area-inset-bottom));
 }
 ul,
 ol {
@@ -123,6 +109,8 @@ nav .toolbar-button[aria-pressed="true"] {
 }
 .feed-candidates {
   margin: 0;
+  max-block-size: 14rem;
+  overflow-y: auto;
 }
 .feed-form .toolbar-button {
   background: var(--green);
@@ -338,7 +326,10 @@ input[type="range"] {
 }
 .controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(44px, 1fr) minmax(44px, 1.3fr) minmax(44px, 1fr) minmax(
+      44px,
+      1fr
+    );
   gap: 0.4rem;
 }
 .player button {
@@ -352,7 +343,8 @@ input[type="range"] {
 .controls .icon {
   margin-inline: auto;
 }
-.player .skip {
+.player .skip,
+.player .volume {
   padding-inline: 0.25rem;
   color: var(--surface);
   background: #ffffff1c;
@@ -382,6 +374,25 @@ input[type="range"] {
   main {
     block-size: auto;
     min-block-size: 100dvh;
-    grid-template-rows: auto 1fr auto auto;
+    grid-template-rows: 1fr auto auto auto;
   }
+}
+.toast-region {
+  grid-row: 2;
+  min-inline-size: 0;
+  padding-inline: max(var(--gutter), env(safe-area-inset-left))
+    max(var(--gutter), env(safe-area-inset-right));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.toast {
+  margin: 0.25rem 0 0.5rem;
+  max-inline-size: 100%;
+  padding: 0.65rem 1rem;
+  border-radius: 0.65rem;
+  background: var(--green);
+  color: var(--surface);
+  overflow-wrap: anywhere;
+  box-shadow: 0 0.2rem 0.65rem #182d2440;
 }

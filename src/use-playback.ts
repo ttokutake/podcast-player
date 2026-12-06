@@ -105,11 +105,10 @@ export function usePlayback(
       ? playlist.findIndex(({ id }) => id === item.id) + 1
       : null;
     if (item.id === episode?.id && fromPlaylist) {
-      startCurrentPlayback();
-      return;
+      return startCurrentPlayback();
     }
     loadEpisode(item);
-    if (fromPlaylist) void playAudio();
+    if (fromPlaylist) return playAudio();
   }
 
   function playlistChanged(next: PlaylistEpisode[]) {
@@ -144,9 +143,10 @@ export function usePlayback(
 
   async function playAudio() {
     const media = audio.current;
-    if (!media?.getAttribute("src")) return;
+    if (!media?.getAttribute("src")) return false;
     try {
       await media.play();
+      return audio.current === media;
     } catch (cause) {
       if (
         audio.current === media &&
@@ -157,11 +157,12 @@ export function usePlayback(
       ) {
         setError("再生できませんでした。音声を読み込み直してください。");
       }
+      return false;
     }
   }
 
-  function startCurrentPlayback() {
-    if (selectedDownload?.status !== "ready") return;
+  async function startCurrentPlayback() {
+    if (selectedDownload?.status !== "ready") return false;
     if (!audioSource) {
       flushSync(() => {
         setAudioSource(URL.createObjectURL(selectedDownload.blob));
@@ -169,13 +170,13 @@ export function usePlayback(
       });
       audio.current?.load();
     }
-    void playAudio();
+    return playAudio();
   }
 
   function togglePlayback() {
     const media = audio.current;
     if (!media) return;
-    if (media.paused) startCurrentPlayback();
+    if (media.paused) void startCurrentPlayback();
     else media.pause();
   }
 

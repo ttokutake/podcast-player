@@ -4,6 +4,7 @@ import {
   feedRelayRoute,
   feedSourceHeader,
 } from "../src/audio-relay-route";
+import { relayDestination as destination } from "./relay-destination";
 
 type Environment = {
   AUDIO_RATE_LIMIT: {
@@ -42,24 +43,6 @@ const xmlEntities: Record<string, string> = {
 
 function reject(status: number) {
   return new Response(null, { status, headers: responseHeaders });
-}
-
-function destination(value: string, ownHost: string, base?: URL) {
-  const url = new URL(value, base);
-  const host = url.hostname.replace(/\.$/, "");
-  if (
-    url.protocol !== "https:" ||
-    url.username ||
-    url.password ||
-    url.port ||
-    host === ownHost ||
-    !/^(?:[a-z\d-]+\.)+[a-z][a-z\d-]*$/i.test(host) ||
-    /\.(?:localhost|local|internal|test|invalid|example)$/i.test(host)
-  ) {
-    throw new Error("Unsupported destination.");
-  }
-  url.hash = "";
-  return url;
 }
 
 async function fetchUpstream(url: URL, ownHost: string, signal: AbortSignal) {

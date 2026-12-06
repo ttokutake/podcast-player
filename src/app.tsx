@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Episode, Show } from "./catalog";
 import { useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
@@ -9,6 +9,17 @@ import { usePlayback } from "./use-playback";
 
 export function App() {
   const [view, setView] = useState<LibraryView>("shows");
+  const [toast, setToast] = useState<{ message: string }>();
+  useEffect(() => {
+    if (!toast) return;
+    const timeout = window.setTimeout(() => setToast(undefined), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
+
+  function notify(message: string) {
+    setToast({ message });
+  }
+
   const library = useLibrary();
   const { busy, playlist, refreshShows, shows } = library;
   const downloads = useEpisodeDownloads(playlist);
@@ -21,9 +32,13 @@ export function App() {
 
   function removeShow(show: Show) {
     const next = library.removeShow(show, player.getSavedPlayback());
-    if (!next) return;
+    if (!next) {
+      notify("番組の削除をブラウザに保存できませんでした。");
+      return;
+    }
     player.playlistChanged(next.playlist);
     player.showRemoved(show.url, next.playback);
+    notify("番組を削除しました。");
   }
 
   function renderEpisode(item: Episode, details: string) {
@@ -45,31 +60,65 @@ export function App() {
         selected={selected}
         playing={selected && player.playing}
         played={played}
-        onSelect={() => player.selectEpisode(item, view === "playlist")}
+        onSelect={async () => {
+          const playback = player.selectEpisode(item, view === "playlist");
+          if (!playback) {
+            notify("エピソードを選択しました。");
+            return;
+          }
+          notify(
+            (await playback)
+              ? "再生を開始しました。"
+              : "再生できませんでした。音声のダウンロード状態を確認してください。",
+          );
+        }}
         onPlaylistChange={() => {
           const next =
             view === "playlist"
               ? playlist.filter(({ id }) => id !== item.id)
               : [...playlist, { ...item, downloadReleased: false }];
-          if (library.savePlaylist(next)) player.playlistChanged(next);
+          const saved = library.savePlaylist(next);
+          if (saved) player.playlistChanged(next);
+          if (view === "playlist") {
+            notify(
+              saved
+                ? "プレイリストから削除しました。"
+                : "プレイリストからの削除を保存できませんでした。",
+            );
+          } else {
+            notify(
+              saved
+                ? "プレイリストに追加しました。ダウンロードを開始します。"
+                : "プレイリストへの追加を保存できませんでした。",
+            );
+          }
         }}
-        onTogglePlayed={() => player.setEpisodePlayed(item.id, !played)}
+        onTogglePlayed={() => {
+          player.setEpisodePlayed(item.id, !played);
+          notify(played ? "未再生に戻しました。" : "再生済みにしました。");
+        }}
       />
     );
   }
 
   return (
     <main>
-      <header>
-        <h1>Podcast Player</h1>
-      </header>
       <LibraryViews
         view={view}
         library={library}
         played={player.played}
         renderEpisode={renderEpisode}
         removeShow={removeShow}
+        notify={notify}
       />
+      <div
+        role="status"
+        aria-atomic="true"
+        aria-label="操作結果"
+        className="toast-region"
+      >
+        {toast && <p className="toast">{toast.message}</p>}
+      </div>
       <Player player={player} shows={shows} />
       <nav aria-label="表示">
         <button

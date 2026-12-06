@@ -37,6 +37,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "再生", exact: true }),
   ).toBeDisabled();
+  await page.clock.install();
   for (const title of ["朝のエピソード", "夕方のエピソード"]) {
     await page
       .getByRole("button", {
@@ -46,7 +47,26 @@ test("plays audio and restores each episode's position", async ({ page }) => {
       .click();
   }
   await expect(slider).toBeEnabled();
+  const toast = page.getByRole("status", { name: "操作結果" });
+  const player = page.getByRole("region", { name: "プレイヤー" });
+  await expect(toast).toContainText("プレイリストに追加しました。");
+  const toastBox = await toast.boundingBox();
+  const playerBox = await player.boundingBox();
+  expect(
+    toastBox && playerBox && toastBox.y + toastBox.height <= playerBox.y,
+  ).toBe(true);
+  await page.clock.runFor(3000);
+  await expect(toast).toBeEmpty();
+  await page.clock.resume();
+  const volumeButton = player.getByRole("button", { name: "音量調整" });
+  await volumeButton.click();
+  const volume = player.getByRole("slider", { name: "音量", exact: true });
+  await volume.fill("0.4");
+  await expect(page.locator("audio")).toHaveJSProperty("volume", 0.4);
+  await volumeButton.click();
+  await expect(volume).toBeHidden();
   await page.getByRole("button", { name: "再生", exact: true }).click();
+  await expect(toast).toBeEmpty();
   await expect
     .poll(() =>
       page
@@ -86,6 +106,9 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(slider).toHaveValue("10");
   await page.reload();
   await expect(slider).toHaveValue("10");
+  await expect(page.locator("audio")).toHaveJSProperty("volume", 0.4);
+  await volumeButton.click();
+  await expect(volume).toHaveValue("0.4");
   await expect(page.locator(".times span")).toHaveText(["0:00:10", "0:00:24"]);
 });
 
