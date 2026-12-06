@@ -80,12 +80,7 @@ export function LibraryViews({
           )}
         </section>
       ) : view === "latest" ? (
-        <section
-          className="latest"
-          key="latest"
-          aria-label="新着エピソード"
-          aria-busy={busy}
-        >
+        <section key="latest" aria-label="新着エピソード" aria-busy={busy}>
           {feedError && <p role="alert">{feedError}</p>}
           {playlistError && <p role="alert">{playlistError}</p>}
           {latest.length ? (

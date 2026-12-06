@@ -60,6 +60,25 @@ function readLibrary() {
 }
 
 describe("local library persistence", () => {
+  it("keeps valid subscriptions when another stored feed or enclosure URL is invalid", () => {
+    writeShows([
+      { ...show, url: "broken RSS URL" },
+      { ...show, episodes: [{ ...item, audioUrl: "broken audio URL" }] },
+      show,
+    ]);
+    expect(readShows()).toEqual([show]);
+  });
+
+  it("reads legacy playlist entries without scheduling their downloads again", () => {
+    const legacy = {
+      id: item.id,
+      title: item.title,
+      audioUrl: item.audioUrl,
+      publishedAt: item.publishedAt,
+    };
+    writePlaylist([legacy, { ...item, audioUrl: "broken audio URL" }]);
+    expect(readPlaylist()).toEqual([{ ...legacy, downloadReleased: true }]);
+  });
   it("persists the last refresh time and treats invalid values as never refreshed", () => {
     expect(readLastRefresh()).toBe(0);
     const refreshedAt = Date.UTC(2026, 0, 20, 12);
