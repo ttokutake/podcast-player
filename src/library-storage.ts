@@ -9,6 +9,27 @@ import { type PlaybackState, writePlayback } from "./storage";
 const key = "podcast-player:shows:v1";
 const playlistKey = "podcast-player:playlist:v1";
 const lastRefreshKey = "podcast-player:last-refresh:v1";
+const viewKey = "podcast-player:view:v1";
+
+export type LibraryView = "shows" | "latest" | "playlist";
+
+export function readLibraryView(): LibraryView | undefined {
+  try {
+    const value = localStorage.getItem(viewKey);
+    if (value === "shows" || value === "latest" || value === "playlist")
+      return value;
+  } catch {
+    // Fall back to the default view when storage is unavailable.
+  }
+}
+
+export function writeLibraryView(view: LibraryView) {
+  try {
+    localStorage.setItem(viewKey, view);
+  } catch {
+    // The selected view still works for the current session.
+  }
+}
 
 export function readLastRefresh() {
   try {

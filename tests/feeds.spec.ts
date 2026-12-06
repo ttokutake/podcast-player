@@ -27,6 +27,31 @@ async function subscribe(page: Page, path: string, title: string) {
   ).toBeVisible();
 }
 
+test("opens the last selected page again after reloading and reopening", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "表示" });
+  await expect(
+    nav.getByRole("button", { name: "番組", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await nav.getByRole("button", { name: "新着", exact: true }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("region", { name: "新着エピソード" }),
+  ).toBeVisible();
+  await nav.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await page.close();
+
+  const reopened = await context.newPage();
+  await reopened.goto(baseURL ?? "/");
+  await expect(
+    reopened.getByRole("region", { name: "プレイリスト" }),
+  ).toBeVisible();
+});
+
 test("registers feeds and lets listeners manage what appears in latest", async ({
   page,
 }) => {

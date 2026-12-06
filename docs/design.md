@@ -24,6 +24,7 @@
 | `podcast-player:playlist:v1`     | 表示・再生順のエピソード配列。各項目の `downloadReleased` が真なら音声キャッシュの保持対象から外れる。旧データでこの項目がなければ真として読む。 |
 | `podcast-player:v1`              | 選択中の `episodeId`、IDをキーとする再生位置 `positions`、再生済みIDの配列 `played`。再生位置の単位は秒。                                        |
 | `podcast-player:last-refresh:v1` | 新着の更新を最後に試みた時刻。Unix時刻のミリ秒。                                                                                                 |
+| `podcast-player:view:v1`         | 最後に表示したタブの識別子。`shows`、`latest`、`playlist` のいずれかを文字列で保存。                                                             |
 | `podcast-player:volume:v1`       | 0〜1の数値。未保存または無効な値は1として読む。                                                                                                  |
 
 - エピソードIDは `JSON.stringify([登録URL, GUID])` です。GUIDがない場合は音声URLを使います。配信時刻 `publishedAt` はUnix時刻のミリ秒です。

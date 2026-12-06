@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { episodeId, removeShowData, type Show } from "./catalog";
 import {
   persistLibraryRemoval,
+  readLibraryView,
   readPlaylist,
   readShows,
+  writeLibraryView,
   writePlaylist,
   writeShows,
 } from "./library-storage";
@@ -56,6 +58,25 @@ function readLibrary() {
 }
 
 describe("local library persistence", () => {
+  it("restores a known view and ignores absent or invalid saved views", () => {
+    expect(readLibraryView()).toBeUndefined();
+    writeLibraryView("playlist");
+    expect(readLibraryView()).toBe("playlist");
+    values.set("podcast-player:view:v1", "unknown");
+    expect(readLibraryView()).toBeUndefined();
+  });
+
+  it("lets navigation continue when view storage is unavailable", () => {
+    const unavailable = () => {
+      throw new Error("Storage unavailable");
+    };
+    vi.stubGlobal("localStorage", {
+      getItem: unavailable,
+      setItem: unavailable,
+    });
+    expect(readLibraryView()).toBeUndefined();
+    expect(() => writeLibraryView("latest")).not.toThrow();
+  });
   it("round-trips the library", () => {
     seed();
     expect(readLibrary()).toEqual(previous);
