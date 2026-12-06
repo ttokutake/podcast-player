@@ -160,19 +160,9 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   const [morning, evening] = ["0", "1"].map((guid) =>
     JSON.stringify([new URL("/test-show.xml", page.url()).href, guid]),
   );
-  await page.evaluate(
-    ({ morning, evening }) => {
-      localStorage.setItem(
-        "podcast-player:v1",
-        JSON.stringify({
-          episodeId: morning,
-          positions: { [morning]: 10, [evening]: 15 },
-          played: [evening],
-        }),
-      );
-    },
-    { morning, evening },
-  );
+  await page
+    .getByRole("button", { name: "再生済み: 夕方のエピソード", exact: true })
+    .click();
   await page.reload();
   await details.click();
   await expect(slider).toHaveValue("10");

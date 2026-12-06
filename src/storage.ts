@@ -20,34 +20,12 @@ function validPosition(value: unknown): number {
     : 0;
 }
 
-function migrateEpisodes(
-  data: Record<string, unknown>,
-  episodes: Map<string, EpisodePlayback>,
-) {
-  if (isRecord(data.positions)) {
-    for (const [id, value] of Object.entries(data.positions)) {
-      const position = validPosition(value);
-      if (position) episodes.set(id, { position, played: false });
-    }
-  }
-  if (Array.isArray(data.played)) {
-    for (const id of data.played) {
-      if (typeof id === "string")
-        episodes.set(id, { position: 0, played: true });
-    }
-  }
-}
-
-function decodePlayback(raw: string | null) {
+export function parsePlayback(raw: string | null): PlaybackState {
   try {
     const data: unknown = JSON.parse(raw ?? "null");
-    if (!isRecord(data)) return { state: defaultPlayback, legacy: false };
+    if (!isRecord(data)) return defaultPlayback;
     const episodeId = typeof data.episodeId === "string" ? data.episodeId : "";
     const episodes = new Map<string, EpisodePlayback>();
-    const legacy =
-      !Object.hasOwn(data, "episodes") &&
-      (Object.hasOwn(data, "positions") || Object.hasOwn(data, "played"));
-    if (legacy) migrateEpisodes(data, episodes);
     if (isRecord(data.episodes)) {
       for (const [id, entry] of Object.entries(data.episodes)) {
         if (!isRecord(entry)) continue;
@@ -56,25 +34,15 @@ function decodePlayback(raw: string | null) {
         if (played || position) episodes.set(id, { position, played });
       }
     }
-    return {
-      state: { episodeId, episodes: Object.fromEntries(episodes) },
-      legacy,
-    };
+    return { episodeId, episodes: Object.fromEntries(episodes) };
   } catch {
-    return { state: defaultPlayback, legacy: false };
+    return defaultPlayback;
   }
-}
-
-export function parsePlayback(raw: string | null): PlaybackState {
-  return decodePlayback(raw).state;
 }
 
 export function readPlayback(): PlaybackState {
   try {
-    const { state, legacy } = decodePlayback(localStorage.getItem(storageKey));
-    // A failed write leaves the original entry available for the next launch.
-    if (legacy) writePlayback(state);
-    return state;
+    return parsePlayback(localStorage.getItem(storageKey));
   } catch {
     return defaultPlayback;
   }

@@ -15,10 +15,6 @@ describe("saved playback", () => {
     expect(parsePlayback("broken")).toEqual(defaultPlayback);
     expect(parsePlayback(null)).toEqual(defaultPlayback);
     expect(parsePlayback("3")).toEqual(defaultPlayback);
-    expect(parsePlayback('{"played":["finished",123]}')).toEqual({
-      ...defaultPlayback,
-      episodes: { finished: { position: 0, played: true } },
-    });
   });
 
   it("preserves valid positions across episodes and discards invalid ones", () => {
@@ -26,7 +22,12 @@ describe("saved playback", () => {
       JSON.stringify({
         episodeId: "evening",
         speed: 1.5,
-        positions: { morning: 4.2, evening: 12, broken: -1 },
+        episodes: {
+          morning: { position: 4.2, played: false },
+          evening: { position: 12, played: false },
+          finished: { position: 99, played: true },
+          broken: { position: -1, played: false },
+        },
       }),
     );
     expect(state).toEqual({
@@ -34,41 +35,9 @@ describe("saved playback", () => {
       episodes: {
         morning: { position: 4.2, played: false },
         evening: { position: 12, played: false },
-      },
-    });
-  });
-
-  it("migrates legacy playback once and retries after a failed write", () => {
-    let raw = JSON.stringify({
-      episodeId: "resuming",
-      positions: { resuming: 12.5, finished: 90, invalid: -1 },
-      played: ["finished", "archived", 42],
-    });
-    const original = raw;
-    const setItem = vi
-      .fn()
-      .mockImplementationOnce(() => {
-        throw new Error("Storage full");
-      })
-      .mockImplementation((_key: string, value: string) => {
-        raw = value;
-      });
-    vi.stubGlobal("localStorage", { getItem: () => raw, setItem });
-    const expected = {
-      episodeId: "resuming",
-      episodes: {
-        resuming: { position: 12.5, played: false },
         finished: { position: 0, played: true },
-        archived: { position: 0, played: true },
       },
-    };
-
-    expect(readPlayback()).toEqual(expected);
-    expect(raw).toBe(original);
-    expect(readPlayback()).toEqual(expected);
-    expect(JSON.parse(raw)).toEqual(expected);
-    expect(readPlayback()).toEqual(expected);
-    expect(setItem).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("stores playback and volume independently, including mute", () => {
