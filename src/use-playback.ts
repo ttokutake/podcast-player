@@ -15,7 +15,7 @@ export function usePlayback(
   shows: Show[],
   playlist: PlaylistEpisode[],
   downloads: ReadonlyMap<string, Download>,
-  releaseDownload: (id: string) => void,
+  savePlaylist: (next: PlaylistEpisode[]) => boolean,
 ) {
   const [saved, setSaved] = useState(readPlayback);
   const current = useRef(saved);
@@ -101,11 +101,12 @@ export function usePlayback(
   }
 
   function selectEpisode(item: Episode, fromPlaylist: boolean) {
-    nextPlaylistIndex.current = fromPlaylist
-      ? playlist.findIndex(({ id }) => id === item.id) + 1
-      : null;
-    if (item.id === episode?.id && fromPlaylist) {
-      return startCurrentPlayback();
+    if (fromPlaylist) {
+      nextPlaylistIndex.current =
+        playlist.findIndex(({ id }) => id === item.id) + 1;
+      if (item.id === episode?.id) return startCurrentPlayback();
+    } else if (item.id !== episode?.id) {
+      nextPlaylistIndex.current = null;
     }
     loadEpisode(item);
     if (fromPlaylist) return playAudio();
@@ -117,6 +118,12 @@ export function usePlayback(
       next,
       nextPlaylistIndex.current,
     );
+  }
+
+  function playlistReordered(next: PlaylistEpisode[]) {
+    if (nextPlaylistIndex.current === null) return;
+    const index = next.findIndex(({ id }) => id === episode?.id);
+    nextPlaylistIndex.current = index < 0 ? null : index + 1;
   }
 
   function playlistEpisodeRemoved(id: string, next: PlaylistEpisode[]) {
@@ -183,7 +190,8 @@ export function usePlayback(
   }
 
   async function startCurrentPlayback() {
-    if (selectedDownload?.status !== "ready") return false;
+    if (!selectedItem || selectedDownload?.status !== "ready") return false;
+    nextPlaylistIndex.current ??= playlist.indexOf(selectedItem) + 1;
     if (!audioSource) {
       flushSync(() => {
         setAudioSource(URL.createObjectURL(selectedDownload.blob));
@@ -239,11 +247,13 @@ export function usePlayback(
     if (!episode || loadedEpisode.current !== episode.id) return;
     setPlaying(false);
     setEpisodePlayed(episode.id, true);
-    if (selectedItem && !selectedItem.downloadReleased)
-      releaseDownload(episode.id);
     const index = nextPlaylistIndex.current;
     const next = index === null ? undefined : playlist[index];
     nextPlaylistIndex.current = index !== null && next ? index + 1 : null;
+    if (selectedItem) {
+      const remaining = playlist.filter(({ id }) => id !== episode.id);
+      if (savePlaylist(remaining)) playlistChanged(remaining);
+    }
     if (next) {
       loadEpisode(next);
       void playAudio();
@@ -282,6 +292,7 @@ export function usePlayback(
     setEpisodePlayed,
     playlistChanged,
     playlistEpisodeRemoved,
+    playlistReordered,
     showRemoved,
     togglePlayback,
     seekTo,

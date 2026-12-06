@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import type { Episode, Show } from "./catalog";
-import { useEpisodeDownloads } from "./downloads";
+import { useEffect, useEffectEvent, useState } from "react";
+import { type Episode, movePlaylistEpisode, type Show } from "./catalog";
+import { requestDownloadPersistence, useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
 import { Icon } from "./icons";
 import { type LibraryView, LibraryViews } from "./library-views";
@@ -10,7 +10,7 @@ import { usePlayback } from "./use-playback";
 
 export function App() {
   const library = useLibrary();
-  const { busy, playlist, refreshShows, shows } = library;
+  const { playlist, refreshShows, shows } = library;
   const [view, setView] = useState<LibraryView>(() =>
     shows.length ? "latest" : "shows",
   );
@@ -22,17 +22,19 @@ export function App() {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
+  const refreshLatest = useEffectEvent(() => {
+    void refreshShows();
+  });
+  useEffect(() => {
+    if (view === "latest") refreshLatest();
+  }, [view]);
+
   function notify(message: string) {
     setToast({ message });
   }
 
   const downloads = useEpisodeDownloads(playlist);
-  const player = usePlayback(
-    shows,
-    playlist,
-    downloads,
-    library.releaseDownload,
-  );
+  const player = usePlayback(shows, playlist, downloads, library.savePlaylist);
 
   function removeShow(show: Show) {
     const next = library.removeShow(show, player.getSavedPlayback());
@@ -44,6 +46,18 @@ export function App() {
     if (player.episode && !next.playback.episodeId) setPlayerExpanded(false);
     player.showRemoved(show.url, next.playback);
     notify("番組を削除しました。");
+  }
+
+  function moveEpisode(id: string, targetId: string) {
+    const next = movePlaylistEpisode(playlist, id, targetId);
+    if (next === playlist) return;
+    const saved = library.savePlaylist(next);
+    if (saved) player.playlistReordered(next);
+    notify(
+      saved
+        ? "プレイリストの順番を変更しました。"
+        : "順番の変更を保存できませんでした。",
+    );
   }
 
   function renderEpisode(item: Episode, details: string, show?: Show) {
@@ -67,20 +81,12 @@ export function App() {
         selected={selected}
         playing={selected && player.playing}
         played={played}
-        onSelect={async () => {
-          const playback = player.selectEpisode(item, view === "playlist");
-          if (!playback) {
-            notify("エピソードを選択しました。");
-            return;
-          }
-          const started = await playback;
-          if (player.getSavedPlayback().episodeId !== item.id) return;
-          notify(
-            started
-              ? "再生を開始しました。"
-              : "再生できませんでした。音声のダウンロード状態を確認してください。",
-          );
-        }}
+        onSelect={() => void player.selectEpisode(item, view === "playlist")}
+        onMove={
+          view === "playlist" && playlist.length > 1
+            ? (target) => moveEpisode(item.id, target)
+            : undefined
+        }
         onPlaylistChange={() => {
           const next =
             view === "playlist"
@@ -97,7 +103,10 @@ export function App() {
                 : "プレイリストからの削除を保存できませんでした。",
             );
           } else {
-            if (saved) player.playlistChanged(next);
+            if (saved) {
+              player.playlistChanged(next);
+              requestDownloadPersistence();
+            }
             notify(
               saved
                 ? "プレイリストに追加しました。ダウンロードを開始します。"
@@ -158,7 +167,6 @@ export function App() {
             setPlayerExpanded(false);
             if (view === "latest") return;
             setView("latest");
-            if (!busy) void refreshShows();
           }}
         >
           <Icon name="inbox" />

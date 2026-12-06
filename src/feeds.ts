@@ -4,6 +4,7 @@ import {
   relayRequest,
 } from "./audio-relay-route";
 import { type Episode, episodeId, type Show, webUrl } from "./catalog";
+import { escapeBareRssAmpersands } from "./rss-text";
 
 const itunesNamespace = "http://www.itunes.com/dtds/podcast-1.0.dtd";
 
@@ -41,10 +42,7 @@ export async function loadShow(
   const parser = new DOMParser();
   let xml = parser.parseFromString(sourceXml, "application/xml");
   if (xml.querySelector("parsererror")) {
-    const repaired = sourceXml.replace(
-      /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|&(?!(?:amp|apos|gt|lt|quot|#\d+|#x[\da-fA-F]+);)/g,
-      (token) => (token === "&" ? "&amp;" : token),
-    );
+    const repaired = escapeBareRssAmpersands(sourceXml);
     if (repaired !== sourceXml)
       xml = parser.parseFromString(repaired, "application/xml");
   }

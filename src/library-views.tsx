@@ -35,8 +35,7 @@ export function LibraryViews({
     }
   }
 
-  const { busy, feedError, playlist, playlistError, refreshShows, shows } =
-    library;
+  const { busy, feedError, playlist, playlistError, shows } = library;
   const latest =
     view === "latest" ? newestEpisodes(shows, played, Date.now()) : [];
   return (
@@ -88,23 +87,6 @@ export function LibraryViews({
           aria-label="新着エピソード"
           aria-busy={busy}
         >
-          <button
-            type="button"
-            className="toolbar-button"
-            disabled={busy || shows.length === 0}
-            onClick={async () => {
-              notify("新着エピソードを更新しています。");
-              const refreshed = await refreshShows();
-              notify(
-                refreshed
-                  ? "新着エピソードを更新しました。"
-                  : "一部の取得または保存に失敗しました。",
-              );
-            }}
-          >
-            <Icon name="refresh" />
-            {busy ? "更新中…" : "更新"}
-          </button>
           {feedError && <p role="alert">{feedError}</p>}
           {playlistError && <p role="alert">{playlistError}</p>}
           {latest.length ? (
@@ -155,7 +137,7 @@ function FeedForm({
 }) {
   const [showFeedHistory, setShowFeedHistory] = useState(false);
   const {
-    addShow,
+    addShows,
     busy,
     candidates,
     feedHistory,
@@ -177,20 +159,22 @@ function FeedForm({
         setShowFeedHistory(false);
         if (!busy) {
           notify("番組を取得しています。");
-          void addShow().then(notify);
+          void addShows().then((message) => {
+            if (message) notify(message);
+          });
         }
       }}
     >
       <label htmlFor="feed-url">RSSフィードのURL</label>
-      <input
+      <textarea
         id="feed-url"
-        type="url"
+        rows={3}
+        placeholder="1行に1つのURL"
         inputMode="url"
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
         required
-        onInvalid={() => notify("有効なRSSフィードのURLを入力してください。")}
         value={feedUrl}
         onFocus={() => setShowFeedHistory(true)}
         onClick={() => setShowFeedHistory(true)}

@@ -21,3 +21,11 @@ export function useEpisodeDownloads(playlist: PlaylistEpisode[]) {
   }, [playlist, sync]);
   return downloads;
 }
+
+let persistenceRequested = false;
+
+export function requestDownloadPersistence() {
+  if (persistenceRequested || !navigator.storage?.persist) return;
+  persistenceRequested = true;
+  void navigator.storage.persist().catch(() => {});
+}

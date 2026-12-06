@@ -90,7 +90,7 @@ nav .toolbar-button[aria-pressed="true"] {
   inline-size: 1.5rem;
   block-size: 1.5rem;
 }
-.icon:where(nav *, .feed-panel summary *, .latest > .toolbar-button *) {
+.icon:where(nav *, .feed-panel summary *) {
   inline-size: 1.15rem;
   block-size: 1.15rem;
 }
@@ -101,7 +101,6 @@ summary {
   overflow-wrap: anywhere;
   font-weight: 650;
 }
-.latest > .toolbar-button,
 .feed-panel :where(summary) {
   display: inline-flex;
   align-items: center;
@@ -129,7 +128,7 @@ summary {
 .feed-form label {
   font-weight: 650;
 }
-.feed-form input {
+.feed-form textarea {
   width: 100%;
   min-width: 0;
   min-block-size: 44px;
@@ -326,6 +325,8 @@ details[open] .show-summary::after {
   grid-template-columns: minmax(0, 1fr);
 }
 .player-heading {
+  position: relative;
+  padding-inline-start: 48px;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -410,6 +411,10 @@ input[type="range"] {
   color: var(--surface);
   background: #ffffff1c;
 }
+.player .volume[aria-expanded="true"] {
+  background: var(--lime);
+  color: var(--green);
+}
 .player .player-detail-toggle {
   display: flex;
   align-items: center;
@@ -427,8 +432,15 @@ input[type="range"] {
   white-space: nowrap;
 }
 .player-detail-toggle .icon {
-  flex: 0 0 1rem;
-  block-size: 1rem;
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 10px;
+  background: #ffffff1c;
+  border-radius: 0.5rem;
 }
 .player[data-expanded] .player-detail-toggle .icon {
   transform: rotate(180deg);
@@ -482,4 +494,21 @@ input[type="range"] {
   color: var(--surface);
   overflow-wrap: anywhere;
   box-shadow: 0 0.2rem 0.65rem #182d2440;
+}
+
+.playlist .episode-row:has(.reorder-handle) {
+  grid-template-columns: minmax(0, 1fr) 132px;
+}
+.playlist .episode-actions:has(.reorder-handle) {
+  grid-template-columns: repeat(3, 44px);
+}
+.reorder-handle {
+  touch-action: none;
+  cursor: grab;
+}
+.episode-row[data-dragging] {
+  background: #e6efe2;
+}
+.episode-row[data-dragging] .reorder-handle {
+  cursor: grabbing;
 }

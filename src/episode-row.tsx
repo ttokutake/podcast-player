@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Episode } from "./catalog";
 import {
   Cover,
@@ -19,6 +20,7 @@ type Props = {
   played: boolean;
   onSelect: () => void;
   onPlaylistChange: () => void;
+  onMove?: (targetId: string) => void;
   onTogglePlayed: () => void;
 };
 
@@ -35,10 +37,18 @@ export function EpisodeRow({
   played,
   onSelect,
   onPlaylistChange,
+  onMove,
   onTogglePlayed,
 }: Props) {
+  const [dragging, setDragging] = useState(false);
+
   return (
-    <li className="episode-row" data-selected={selected || undefined}>
+    <li
+      className="episode-row"
+      data-selected={selected || undefined}
+      data-playlist-id={canAdd ? undefined : item.id}
+      data-dragging={dragging || undefined}
+    >
       <button
         className="episode"
         type="button"
@@ -57,6 +67,47 @@ export function EpisodeRow({
         </span>
       </button>
       <div className="episode-actions">
+        {onMove && (
+          <button
+            type="button"
+            className="episode-action reorder-handle"
+            aria-label={`並べ替え: ${item.title}`}
+            aria-keyshortcuts="ArrowUp ArrowDown"
+            title="ドラッグ、または上下キーで並べ替え"
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              setDragging(true);
+            }}
+            onLostPointerCapture={() => setDragging(false)}
+            onPointerUp={(event) => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId))
+                return;
+              const target = document
+                .elementFromPoint(event.clientX, event.clientY)
+                ?.closest<HTMLElement>("[data-playlist-id]");
+              if (target?.dataset.playlistId) onMove(target.dataset.playlistId);
+            }}
+            onKeyDown={(event) => {
+              const row = event.currentTarget.closest("li");
+              const target =
+                event.key === "ArrowUp"
+                  ? row?.previousElementSibling
+                  : event.key === "ArrowDown"
+                    ? row?.nextElementSibling
+                    : null;
+              if (
+                !(target instanceof HTMLElement) ||
+                !target.dataset.playlistId
+              )
+                return;
+              event.preventDefault();
+              onMove(target.dataset.playlistId);
+            }}
+          >
+            <Icon name="grip" />
+          </button>
+        )}
         {canAdd ? (
           <button
             type="button"
