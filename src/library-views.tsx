@@ -135,28 +135,12 @@ function FeedForm({
   library: ReturnType<typeof useLibrary>;
   notify: (message: string) => void;
 }) {
-  const [showFeedHistory, setShowFeedHistory] = useState(false);
-  const {
-    addShows,
-    busy,
-    candidates,
-    feedHistory,
-    feedUrl,
-    removeFeedCandidate,
-    setFeedUrl,
-  } = library;
-  const visibleFeeds =
-    showFeedHistory && !feedUrl.trim() ? feedHistory : candidates;
+  const { addShows, busy, feedUrl, setFeedUrl } = library;
   return (
     <form
       className="feed-form"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget))
-          setShowFeedHistory(false);
-      }}
       onSubmit={(event) => {
         event.preventDefault();
-        setShowFeedHistory(false);
         if (!busy) {
           notify("番組を取得しています。");
           void addShows().then((message) => {
@@ -176,46 +160,8 @@ function FeedForm({
         spellCheck={false}
         required
         value={feedUrl}
-        onFocus={() => setShowFeedHistory(true)}
-        onClick={() => setShowFeedHistory(true)}
         onChange={(event) => setFeedUrl(event.currentTarget.value)}
       />
-      {visibleFeeds.length > 0 && (
-        <ul className="feed-candidates" aria-label="以前登録した番組">
-          {visibleFeeds.map(({ title, url }) => (
-            <li className="episode-row" key={url}>
-              <button
-                className="episode"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setFeedUrl(url);
-                  setShowFeedHistory(false);
-                  notify("RSSフィードのURLを入力しました。");
-                }}
-              >
-                <strong>{title}</strong>
-                <span>{url}</span>
-              </button>
-              <button
-                className="episode-action"
-                type="button"
-                aria-label={`再登録候補を削除: ${title}`}
-                disabled={busy}
-                onClick={() =>
-                  notify(
-                    removeFeedCandidate(url)
-                      ? "再登録候補を削除しました。"
-                      : "再登録候補の削除をブラウザに保存できませんでした。",
-                  )
-                }
-              >
-                <Icon name="trash" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       <button className="toolbar-button" type="submit" disabled={busy}>
         {busy ? "処理中…" : "登録"}
       </button>

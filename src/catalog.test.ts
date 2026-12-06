@@ -7,7 +7,6 @@ import {
   removeShowData,
   type Show,
   subscriptionUrl,
-  suggestFeeds,
 } from "./catalog";
 
 function show(name: string, dates: number[] = []): Show {
@@ -110,23 +109,6 @@ describe("catalog rules", () => {
   ])("rejects an unsupported feed URL (%s)", (url) =>
     expect(() => subscriptionUrl(url, [])).toThrow("HTTPまたはHTTPS"),
   );
-
-  it("suggests recent matching feeds by name or URL and hides registered feeds", () => {
-    const current = show("Current Tonight");
-    const past = show("Past Tonight");
-    const history = [current, past];
-    expect(suggestFeeds(history, [current], " TONIGHT ")).toEqual([past]);
-    expect(suggestFeeds(history, [], "feeds.example")).toEqual(history);
-    expect(suggestFeeds(history, [], past.url)).toEqual([]);
-    expect(suggestFeeds(history, [], " ")).toEqual([]);
-  });
-
-  it("limits suggestions to the five most recent matches", () => {
-    const history = Array.from({ length: 7 }, (_, index) =>
-      show(`Match ${index}`),
-    );
-    expect(suggestFeeds(history, [], "match")).toEqual(history.slice(0, 5));
-  });
 
   it("removes playback and queue data for a deleted show even after an episode leaves RSS", () => {
     const removed = show("Removed", [2]);

@@ -4,16 +4,13 @@ import {
   removeShowData,
   type Show,
   subscriptionUrl,
-  suggestFeeds,
 } from "./catalog";
 import { loadShow, refreshSubscriptions } from "./feeds";
 import {
   persistLibraryRemoval,
-  readFeedHistory,
   readLastRefresh,
   readPlaylist,
   readShows,
-  writeFeedHistory,
   writeLastRefresh,
   writePlaylist,
   writeShows,
@@ -22,7 +19,6 @@ import type { PlaybackState } from "./storage";
 
 export function useLibrary() {
   const [shows, setShows] = useState(readShows);
-  const [feedHistory, setFeedHistory] = useState(readFeedHistory);
   const [playlist, setPlaylist] = useState<PlaylistEpisode[]>(() =>
     readPlaylist().map((item) => ({
       ...item,
@@ -36,32 +32,10 @@ export function useLibrary() {
 
   const lastRefresh = useRef(0);
   const feedOperation = useRef(false);
-  const registered = new Set(shows.map(({ url }) => url));
-  const availableHistory = feedHistory.filter(
-    ({ url }) => !registered.has(url),
-  );
-  const candidates = suggestFeeds(availableHistory, [], feedUrl);
 
   function saveShows(next: Show[]) {
     setShows(next);
     return writeShows(next);
-  }
-
-  function rememberShow({ title, url }: Show) {
-    const next = [
-      { title, url },
-      ...feedHistory.filter((entry) => entry.url !== url),
-    ];
-    setFeedHistory(next);
-    writeFeedHistory(next);
-  }
-
-  function removeFeedCandidate(url: string) {
-    const next = feedHistory.filter((entry) => entry.url !== url);
-    if (!writeFeedHistory(next)) return false;
-    setFeedError("");
-    setFeedHistory(next);
-    return true;
   }
 
   async function addShows() {
@@ -80,7 +54,6 @@ export function useLibrary() {
     setFeedError("");
     setBusy(true);
     const nextShows = [...shows];
-    let nextHistory = feedHistory;
     const failed: string[] = [];
     const errors: string[] = [];
     try {
@@ -90,10 +63,6 @@ export function useLibrary() {
           const show = await loadShow(requestedUrl);
           if (show.url !== requestedUrl) subscriptionUrl(show.url, nextShows);
           nextShows.push(show);
-          nextHistory = [
-            { title: show.title, url: show.url },
-            ...nextHistory.filter(({ url }) => url !== show.url),
-          ];
         } catch (cause) {
           failed.push(input);
           errors.push(
@@ -109,11 +78,7 @@ export function useLibrary() {
         setFeedError(message);
         return message;
       }
-      if (added) {
-        setShows(nextShows);
-        setFeedHistory(nextHistory);
-        writeFeedHistory(nextHistory);
-      }
+      if (added) setShows(nextShows);
       setFeedUrl(failed.join("\n"));
       setFeedError(errors.join(" "));
       if (!added) return errors[0];
@@ -175,7 +140,6 @@ export function useLibrary() {
     setPlaylistError("");
     setShows(next.shows);
     setPlaylist(next.playlist);
-    rememberShow(show);
     return next;
   }
 
@@ -183,15 +147,12 @@ export function useLibrary() {
     shows,
     playlist,
     feedUrl,
-    feedHistory: availableHistory,
     busy,
     feedError,
     playlistError,
-    candidates,
     addShows,
     refreshShows,
     removeShow,
-    removeFeedCandidate,
     setFeedUrl,
     savePlaylist,
   };

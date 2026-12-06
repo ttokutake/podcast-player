@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Episode } from "./catalog";
 import {
   Cover,
@@ -41,6 +41,55 @@ export function EpisodeRow({
   onTogglePlayed,
 }: Props) {
   const [dragging, setDragging] = useState(false);
+  const dropMarker = useRef<HTMLElement>(null);
+  useEffect(
+    () => () => dropMarker.current?.removeAttribute("data-drop-edge"),
+    [],
+  );
+
+  function clearDropMarker() {
+    dropMarker.current?.removeAttribute("data-drop-edge");
+    dropMarker.current = null;
+  }
+
+  function updateDropMarker(event: PointerEvent<HTMLButtonElement>) {
+    const source = event.currentTarget.closest("li");
+    const hovered = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>("[data-playlist-id]");
+    if (!source || !hovered || source.parentElement !== hovered.parentElement) {
+      clearDropMarker();
+      return;
+    }
+
+    const { top, height } = hovered.getBoundingClientRect();
+    const afterHovered = event.clientY >= top + height / 2;
+    const movingDown = Boolean(
+      source.compareDocumentPosition(hovered) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const target =
+      movingDown === afterHovered
+        ? hovered
+        : movingDown
+          ? hovered.previousElementSibling
+          : hovered.nextElementSibling;
+
+    if (
+      !(target instanceof HTMLElement) ||
+      target === source ||
+      hovered === source
+    ) {
+      clearDropMarker();
+      return;
+    }
+    if (dropMarker.current !== target) {
+      clearDropMarker();
+      target.dataset.dropEdge = movingDown ? "after" : "before";
+      dropMarker.current = target;
+    }
+    return target.dataset.playlistId;
+  }
 
   return (
     <li
@@ -49,6 +98,50 @@ export function EpisodeRow({
       data-playlist-id={canAdd ? undefined : item.id}
       data-dragging={dragging || undefined}
     >
+      {onMove && (
+        <button
+          type="button"
+          className="episode-action reorder-handle"
+          aria-label={`並べ替え: ${item.title}`}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          title="ドラッグ、または上下キーで並べ替え"
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDragging(true);
+          }}
+          onLostPointerCapture={() => {
+            clearDropMarker();
+            setDragging(false);
+          }}
+          onPointerMove={(event) => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              updateDropMarker(event);
+            }
+          }}
+          onPointerUp={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const target = updateDropMarker(event);
+            clearDropMarker();
+            if (target) onMove(target);
+          }}
+          onKeyDown={(event) => {
+            const row = event.currentTarget.closest("li");
+            const target =
+              event.key === "ArrowUp"
+                ? row?.previousElementSibling
+                : event.key === "ArrowDown"
+                  ? row?.nextElementSibling
+                  : null;
+            if (!(target instanceof HTMLElement) || !target.dataset.playlistId)
+              return;
+            event.preventDefault();
+            onMove(target.dataset.playlistId);
+          }}
+        >
+          <Icon name="grip" />
+        </button>
+      )}
       <button
         className="episode"
         type="button"
@@ -67,47 +160,6 @@ export function EpisodeRow({
         </span>
       </button>
       <div className="episode-actions">
-        {onMove && (
-          <button
-            type="button"
-            className="episode-action reorder-handle"
-            aria-label={`並べ替え: ${item.title}`}
-            aria-keyshortcuts="ArrowUp ArrowDown"
-            title="ドラッグ、または上下キーで並べ替え"
-            onPointerDown={(event) => {
-              if (event.button !== 0) return;
-              event.currentTarget.setPointerCapture(event.pointerId);
-              setDragging(true);
-            }}
-            onLostPointerCapture={() => setDragging(false)}
-            onPointerUp={(event) => {
-              if (!event.currentTarget.hasPointerCapture(event.pointerId))
-                return;
-              const target = document
-                .elementFromPoint(event.clientX, event.clientY)
-                ?.closest<HTMLElement>("[data-playlist-id]");
-              if (target?.dataset.playlistId) onMove(target.dataset.playlistId);
-            }}
-            onKeyDown={(event) => {
-              const row = event.currentTarget.closest("li");
-              const target =
-                event.key === "ArrowUp"
-                  ? row?.previousElementSibling
-                  : event.key === "ArrowDown"
-                    ? row?.nextElementSibling
-                    : null;
-              if (
-                !(target instanceof HTMLElement) ||
-                !target.dataset.playlistId
-              )
-                return;
-              event.preventDefault();
-              onMove(target.dataset.playlistId);
-            }}
-          >
-            <Icon name="grip" />
-          </button>
-        )}
         {canAdd ? (
           <button
             type="button"

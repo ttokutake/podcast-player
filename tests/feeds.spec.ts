@@ -30,6 +30,14 @@ async function subscribe(page: Page, path: string, title: string) {
 test("registers feeds and lets listeners manage what appears in latest", async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "podcast-player:feed-history:v1",
+      JSON.stringify([
+        { title: "旧履歴", url: "https://old.example.com/feed.xml" },
+      ]),
+    );
+  });
   await page.route("**/invalid.xml", (route) =>
     route.fulfill({
       contentType: "application/rss+xml",
@@ -73,14 +81,18 @@ test("registers feeds and lets listeners manage what appears in latest", async (
     exact: true,
   });
   const history = page.getByRole("list", { name: "以前登録した番組" });
-  await expect(history).toHaveCount(0);
   await input.click();
   await expect(history).toHaveCount(0);
-  await input.fill("番組B");
+  await input.fill("旧履歴");
   await expect(history).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(
+        localStorage.getItem("podcast-player:feed-history:v1") ?? "[]",
+      ),
+    ),
+  ).toEqual([{ title: "旧履歴", url: "https://old.example.com/feed.xml" }]);
   await input.fill("");
-  await page.getByRole("button", { name: "番組", exact: true }).click();
-  await expect(history).toHaveCount(0);
 
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 5000));
@@ -192,7 +204,7 @@ test("registers the final feed URL and rejects duplicate aliases", async ({
   }
 });
 
-test("removing a playing show clears its files and retains a removable re-subscription suggestion", async ({
+test("removing a playing show clears its files and persists removal", async ({
   page,
 }) => {
   await serveTestAudio(page);
@@ -260,22 +272,9 @@ test("removing a playing show clears its files and retains a removable re-subscr
 
   await page.reload();
   await page.getByRole("button", { name: "番組", exact: true }).click();
-  await page.locator(".feed-panel summary").click();
-  const input = page.getByLabel("RSSフィードのURL", { exact: true });
-  await input.fill("削除対象");
-  const candidates = page.getByRole("list", { name: "以前登録した番組" });
-  await candidates.getByRole("button", { name: /^削除対象 http/ }).click();
-  await expect(input).toHaveValue(new URL("/remove.xml", page.url()).href);
-  await input.fill("削除対象");
-  await candidates
-    .getByRole("button", { name: "再登録候補を削除: 削除対象", exact: true })
-    .click();
-  await expect(page.getByText("再登録候補を削除しました。")).toBeVisible();
-  await page.reload();
-  await page.getByRole("button", { name: "番組", exact: true }).click();
-  await page.locator(".feed-panel summary").click();
-  await input.fill("削除対象");
-  await expect(candidates).toHaveCount(0);
+  await expect(page.locator(".show-summary > span:last-child")).toHaveText([
+    "残す番組",
+  ]);
 });
 
 test("resumes the playlist after reload and stops at the end", async ({
@@ -516,22 +515,29 @@ test("reorders the playlist with the drag handle and persists the order", async 
   const source = await list
     .getByRole("button", { name: "並べ替え: 並べ替え 1", exact: true })
     .boundingBox();
-  const target = await list
-    .getByRole("button", { name: /^並べ替え 3/ })
+  const rows = list.locator("li");
+  const firstEpisode = await rows
+    .first()
+    .getByRole("button", { name: /^並べ替え 1/ })
     .boundingBox();
-  if (!source || !target)
+  const target = await rows.last().boundingBox();
+  if (!source || !firstEpisode || !target)
     throw new Error("Playlist reorder controls must be visible.");
+  expect(source.x + source.width).toBeLessThanOrEqual(firstEpisode.x);
   await page.mouse.move(
     source.x + source.width / 2,
     source.y + source.height / 2,
   );
   await page.mouse.down();
-  await page.mouse.move(
-    target.x + target.width / 2,
-    target.y + target.height / 2,
-    { steps: 5 },
-  );
+  await page.mouse.move(target.x + 20, target.y + target.height / 4, {
+    steps: 5,
+  });
+  await expect(rows.nth(1)).toHaveAttribute("data-drop-edge", "after");
+  await page.mouse.move(target.x + 20, target.y + (target.height * 3) / 4);
+  await expect(rows.last()).toHaveAttribute("data-drop-edge", "after");
+  await expect(list.locator("[data-drop-edge]")).toHaveCount(1);
   await page.mouse.up();
+  await expect(list.locator("[data-drop-edge]")).toHaveCount(0);
   await expect(list.locator("li strong")).toHaveText([
     "並べ替え 2",
     "並べ替え 3",
@@ -539,6 +545,28 @@ test("reorders the playlist with the drag handle and persists the order", async 
   ]);
   await page.reload();
   await tab.click();
+  await expect(list.locator("li strong")).toHaveText([
+    "並べ替え 2",
+    "並べ替え 3",
+    "並べ替え 1",
+  ]);
+  const lastGrip = await rows
+    .last()
+    .getByRole("button", { name: "並べ替え: 並べ替え 1", exact: true })
+    .boundingBox();
+  const firstRow = await rows.first().boundingBox();
+  if (!lastGrip || !firstRow)
+    throw new Error("Playlist rows must be visible after reload.");
+  await page.mouse.move(
+    lastGrip.x + lastGrip.width / 2,
+    lastGrip.y + lastGrip.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(firstRow.x + 20, firstRow.y + firstRow.height / 4);
+  await expect(rows.first()).toHaveAttribute("data-drop-edge", "before");
+  await page.mouse.move(firstRow.x + 20, 0);
+  await expect(list.locator("[data-drop-edge]")).toHaveCount(0);
+  await page.mouse.up();
   await expect(list.locator("li strong")).toHaveText([
     "並べ替え 2",
     "並べ替え 3",

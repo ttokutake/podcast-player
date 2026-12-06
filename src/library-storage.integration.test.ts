@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { episodeId, removeShowData, type Show } from "./catalog";
 import {
   persistLibraryRemoval,
-  readFeedHistory,
   readPlaylist,
   readShows,
-  writeFeedHistory,
   writePlaylist,
   writeShows,
 } from "./library-storage";
@@ -33,7 +31,6 @@ const previous = {
     played: [item.id],
   },
 };
-const history = [{ title: show.title, url: show.url }];
 
 beforeEach(() => {
   values.clear();
@@ -49,7 +46,6 @@ function seed() {
   writeShows(previous.shows);
   writePlaylist(previous.playlist);
   writePlayback(previous.playback);
-  writeFeedHistory(history);
 }
 function readLibrary() {
   return {
@@ -60,15 +56,12 @@ function readLibrary() {
 }
 
 describe("local library persistence", () => {
-  it("round-trips the library with the current keys and keeps a separate feed history", () => {
+  it("round-trips the library", () => {
     seed();
     expect(readLibrary()).toEqual(previous);
     const next = removeShowData(feed, previous);
     expect(persistLibraryRemoval(previous, next)).toBe(true);
     expect(readLibrary()).toEqual(next);
-    expect(readFeedHistory()).toEqual(history);
-    expect(writeFeedHistory([])).toBe(true);
-    expect(readFeedHistory()).toEqual([]);
   });
 
   it("restores playlist and playback if writing the show removal fails", () => {
@@ -86,6 +79,5 @@ describe("local library persistence", () => {
       persistLibraryRemoval(previous, removeShowData(feed, previous)),
     ).toBe(false);
     expect(readLibrary()).toEqual(previous);
-    expect(readFeedHistory()).toEqual(history);
   });
 });
