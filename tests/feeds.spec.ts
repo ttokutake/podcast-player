@@ -302,7 +302,7 @@ test("removing a playing show clears its files and persists removal", async ({
   ]);
 });
 
-test("resumes the playlist after reload and stops at the end", async ({
+test("resumes the playlist after reload and closes the player at the end", async ({
   page,
 }) => {
   await serveTestAudio(page);
@@ -368,11 +368,14 @@ test("resumes the playlist after reload and stops at the end", async ({
     const audio = element as HTMLAudioElement;
     audio.currentTime = audio.duration - 0.1;
   });
-  await expect(
-    player.getByRole("button", { name: "再生", exact: true }),
-  ).toBeDisabled();
-  await expect(player.getByRole("heading")).toHaveText("連続再生 4");
+  await expect(player).toHaveCount(0);
   await expect(list.locator("li strong")).toHaveText(["連続再生 1"]);
+  await page.reload();
+  await expect(player).toHaveCount(0);
+  await expect(list.locator("li strong")).toHaveText(["連続再生 1"]);
+  await list.getByRole("button", { name: /^連続再生 1/ }).click();
+  await expect(player.getByRole("heading")).toHaveText("連続再生 1");
+  await expect(seek).toBeHidden();
 });
 
 test.describe("mobile layout", () => {

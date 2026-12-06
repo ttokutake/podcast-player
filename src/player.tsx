@@ -11,11 +11,13 @@ export function Player({
   shows,
   expanded,
   toggleDetails,
+  closeDetails,
 }: {
   player: ReturnType<typeof usePlayback>;
   shows: Show[];
   expanded: boolean;
   toggleDetails: () => void;
+  closeDetails: () => void;
 }) {
   const [volume, setVolume] = useState(readVolume);
   const [volumeOpen, setVolumeOpen] = useState(false);
@@ -77,7 +79,12 @@ export function Player({
         }
         onPlay={player.play}
         onPause={({ currentTarget }) => player.pause(currentTarget)}
-        onEnded={player.endPlayback}
+        onEnded={() => {
+          if (player.endPlayback()) {
+            closeDetails();
+            setVolumeOpen(false);
+          }
+        }}
         onError={({ currentTarget }) => player.mediaError(currentTarget)}
       />
       <div id="player-details" className="player-details" hidden={!expanded}>

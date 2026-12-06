@@ -147,6 +147,7 @@ export function App() {
         shows={shows}
         expanded={playerExpanded}
         toggleDetails={() => setPlayerExpanded((expanded) => !expanded)}
+        closeDetails={() => setPlayerExpanded(false)}
       />
       <nav aria-label="表示">
         <button
