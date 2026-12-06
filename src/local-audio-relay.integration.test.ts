@@ -23,7 +23,8 @@ vi.mock("../server/local-upstream", () => ({ fetchPublic: vi.fn() }));
 const upstream = vi.mocked(fetchPublic);
 const feed = "https://podcast.example.org/show.rss";
 const redirectedFeed = "https://cdn.example.org/series/rss.xml";
-const track = "https://cdn.example.org/series/audio.mp3?a=1&b=2";
+const track = "https://cdn.example.org/series/audio.mp3?a=1&b=2&c=3";
+const relativeEnclosure = "audio.mp3?a=1&amp;b=2&amp;c=3";
 const sampleBytes = Buffer.from([1, 23, 42, 99]);
 
 let server: ViteDevServer;
@@ -85,7 +86,7 @@ describe("local podcast relay", () => {
   });
 
   it("serves the feed with its final URL", async () => {
-    const xml = feedBody("audio.mp3?a=1&amp;b=2");
+    const xml = feedBody(relativeEnclosure);
     upstream.mockResolvedValueOnce(publicResponse(redirectedFeed, xml));
     const response = await fetch(
       origin + feedRelayRoute,
@@ -99,7 +100,7 @@ describe("local podcast relay", () => {
   it("streams listed audio and resolves relative enclosures against the final feed URL", async () => {
     upstream
       .mockResolvedValueOnce(
-        publicResponse(redirectedFeed, feedBody("audio.mp3?a=1&amp;b=2")),
+        publicResponse(redirectedFeed, feedBody(relativeEnclosure)),
       )
       .mockResolvedValueOnce(
         publicResponse(track, sampleBytes, {
@@ -119,7 +120,7 @@ describe("local podcast relay", () => {
 
   it.each([
     feedBody("other.mp3"),
-    feedBody(track.replace("&", "&amp;"), "video/mp4"),
+    feedBody(track.replaceAll("&", "&amp;"), "video/mp4"),
   ])(
     "does not fetch an audio URL that is not listed as an audio enclosure",
     async (xml) => {
@@ -132,7 +133,7 @@ describe("local podcast relay", () => {
   it("rejects audio beyond the transfer size limit", async () => {
     upstream
       .mockResolvedValueOnce(
-        publicResponse(redirectedFeed, feedBody("audio.mp3?a=1&amp;b=2")),
+        publicResponse(redirectedFeed, feedBody(relativeEnclosure)),
       )
       .mockResolvedValueOnce(
         publicResponse(track, sampleBytes, {
