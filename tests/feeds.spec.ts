@@ -15,10 +15,13 @@ function feed(title: string, days: number[]) {
 }
 
 async function subscribe(page: Page, path: string, title: string) {
+  const panel = page.locator(".feed-panel");
+  if ((await panel.getAttribute("open")) === null)
+    await panel.locator("summary").click();
   await page
     .getByLabel("RSSフィードのURL", { exact: true })
     .fill(new URL(path, page.url()).href);
-  await page.getByRole("button", { name: "番組を追加", exact: true }).click();
+  await page.getByRole("button", { name: "登録", exact: true }).click();
   await expect(
     page.locator("summary").getByText(title, { exact: true }),
   ).toBeVisible();
@@ -48,10 +51,11 @@ test("registers feeds and lets listeners manage what appears in latest", async (
     );
   }
   await page.goto("/");
+  await page.locator(".feed-panel summary").click();
   await page
     .getByLabel("RSSフィードのURL", { exact: true })
     .fill(new URL("/invalid.xml", page.url()).href);
-  await page.getByRole("button", { name: "番組を追加", exact: true }).click();
+  await page.getByRole("button", { name: "登録", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("有効なRSSフィード");
   await subscribe(page, "/feed-a.xml", "番組A");
   await subscribe(page, "/feed-b.xml", "番組B");
@@ -116,6 +120,10 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   await expect(toast).toHaveText("再生済みにしました。");
 
   await page.reload();
+  await expect(
+    page.getByRole("button", { name: "新着", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "番組", exact: true }).click();
   await page.locator("summary").getByText("番組A", { exact: true }).click();
   await page
     .getByRole("button", { name: "未再生に戻す: 番組A 9", exact: true })
@@ -164,13 +172,11 @@ test("registers the final feed URL and rejects duplicate aliases", async ({
       await page
         .getByRole("textbox", { name: "RSSフィードのURL", exact: true })
         .fill(url);
-      await page
-        .getByRole("button", { name: "番組を追加", exact: true })
-        .click();
+      await page.getByRole("button", { name: "登録", exact: true }).click();
       await expect(page.getByRole("alert")).toContainText(
         "この番組は登録済みです。",
       );
-      await expect(page.locator("summary")).toHaveCount(1);
+      await expect(page.locator(".show-summary")).toHaveCount(1);
     }
   } finally {
     server.close();
@@ -245,6 +251,8 @@ test("removing a playing show clears its files and retains a removable re-subscr
   await expect(list.locator("li strong")).toHaveText(["残す番組 2"]);
 
   await page.reload();
+  await page.getByRole("button", { name: "番組", exact: true }).click();
+  await page.locator(".feed-panel summary").click();
   const input = page.getByLabel("RSSフィードのURL", { exact: true });
   await input.fill("削除対象");
   const candidates = page.getByRole("list", { name: "以前登録した番組" });
@@ -256,6 +264,8 @@ test("removing a playing show clears its files and retains a removable re-subscr
     .click();
   await expect(page.getByText("再登録候補を削除しました。")).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { name: "番組", exact: true }).click();
+  await page.locator(".feed-panel summary").click();
   await input.fill("削除対象");
   await expect(candidates).toHaveCount(0);
 });
@@ -271,11 +281,8 @@ test("plays from the selected playlist position and stops at the end", async ({
     }),
   );
   await page.goto("/");
-  await page
-    .getByLabel("RSSフィードのURL", { exact: true })
-    .fill(new URL("/queue-feed.xml", page.url()).href);
-  await page.getByRole("button", { name: "番組を追加" }).click();
-  await page.locator("summary").click();
+  await subscribe(page, "/queue-feed.xml", "連続再生");
+  await page.locator(".show-summary").click();
   for (const number of [1, 2, 3]) {
     await page
       .getByRole("button", {
@@ -294,7 +301,10 @@ test("plays from the selected playlist position and stops at the end", async ({
   await list.getByRole("button", { name: /^連続再生 2/ }).click();
   await expect(player.getByRole("heading")).toHaveText("連続再生 2");
   await expect(playing).toBeVisible();
-  await expect(page.getByRole("slider")).toBeEnabled();
+  const details = player.getByRole("heading").getByRole("button");
+  await details.click();
+  const seek = player.getByRole("slider", { name: "再生位置" });
+  await expect(seek).toBeEnabled();
   const media = player.locator("audio");
   await media.evaluate((element) => {
     const audio = element as HTMLAudioElement;
@@ -302,7 +312,7 @@ test("plays from the selected playlist position and stops at the end", async ({
   });
   await expect(player.getByRole("heading")).toHaveText("連続再生 3");
   await expect(playing).toBeVisible();
-  await expect(page.getByRole("slider")).toBeEnabled();
+  await expect(seek).toBeEnabled();
   await media.evaluate((element) => {
     const audio = element as HTMLAudioElement;
     audio.currentTime = audio.duration - 0.1;
@@ -321,18 +331,23 @@ test.describe("mobile layout", () => {
     await page.route("**/layout.xml", (route) =>
       route.fulfill({
         contentType: "application/rss+xml",
-        body: feed("長いタイトルのある番組", [1, 2, 3, 4, 5, 6, 7, 8]),
+        body: feed("長いタイトルのある番組", [1, 2, 3, 4, 5, 6, 7, 8]).replace(
+          "長いタイトルのある番組 8",
+          "長いタイトルのある番組".repeat(8),
+        ),
       }),
     );
     await page.goto("/");
     const input = page.getByLabel("RSSフィードのURL", { exact: true });
+    await expect(input).toBeHidden();
+    await page.locator(".feed-panel summary").click();
     const submit = page.getByRole("button", {
-      name: "番組を追加",
+      name: "登録",
       exact: true,
     });
     await input.fill(new URL("/layout.xml", page.url()).href);
     await submit.click();
-    const summary = page.locator("summary");
+    const summary = page.locator(".show-summary");
     await expect(summary).toBeVisible();
     const measurements = () =>
       Promise.all(

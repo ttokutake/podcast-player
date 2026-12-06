@@ -52,7 +52,7 @@ export function newestEpisodes(shows: Show[], played: string[]) {
       show.episodes
         .slice(0, 4)
         .filter((episode) => !completed.has(episode.id))
-        .map((episode) => ({ episode, showTitle: show.title })),
+        .map((episode) => ({ episode, show })),
     )
     .sort((a, b) => a.episode.publishedAt - b.episode.publishedAt);
 }
