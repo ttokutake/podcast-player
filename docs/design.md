@@ -53,6 +53,8 @@
 
 GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、Alloyのモデル検査、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、Cloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。PRのプレビューと `main` の本番ビルドは別のチェックです。
 
+CodeQLはPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
+
 ### Alloyによる再生完了のモデル検査
 
 [`playlist-completion.als`](playlist-completion.als) は、再生完了の直前と直後を最大5話で比較します。再生済みの記録と新着・プレイリスト・音声キャッシュからの削除、残る項目の順番、次話の選択を検査します。途中の話から次へ進む例と、最後の話で停止する例も探索します。ブラウザや実装との対応はE2Eテストで確認します。
