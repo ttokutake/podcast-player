@@ -40,7 +40,10 @@ test("registers feeds and lets listeners manage what appears in latest", async (
     await page.route(`**/${path}.xml`, (route) =>
       route.fulfill({
         contentType: "application/rss+xml",
-        body: feed(title, [...days]),
+        body: feed(title, [...days]).replace(
+          "</channel>",
+          "<description>研究開発 R&D の番組</description></channel>",
+        ),
       }),
     );
   }
@@ -53,6 +56,22 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   await subscribe(page, "/feed-a.xml", "番組A");
   await subscribe(page, "/feed-b.xml", "番組B");
 
+  const input = page.getByRole("textbox", {
+    name: "RSSフィードのURL",
+    exact: true,
+  });
+  const history = page.getByRole("list", { name: "以前登録した番組" });
+  await expect(history).toHaveCount(0);
+  await input.click();
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await history.getByRole("button", { name: /^番組B http/ }).click();
+  await expect(input).toHaveValue(new URL("/feed-b.xml", page.url()).href);
+  await input.fill("");
+  await page.getByRole("button", { name: "番組", exact: true }).click();
+  await expect(history).toHaveCount(0);
+
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page
     .getByRole("button", { name: "RSSフィードのURLをコピー: 番組B" })
@@ -63,8 +82,17 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     new URL("/feed-b.xml", page.url()).href,
   );
+  await page.clock.runFor(2999);
+  await expect(page.getByRole("status", { name: "操作結果" })).toHaveText(
+    "RSSフィードのURLをコピーしました。",
+  );
+  await page.clock.runFor(1);
+  await expect(page.getByRole("status", { name: "操作結果" })).toBeEmpty();
+  await page.clock.resume();
 
   await page.getByRole("button", { name: "新着", exact: true }).click();
+  const toast = page.getByRole("status", { name: "操作結果" });
+  await expect(toast).toBeEmpty();
   const latest = page.getByRole("region", { name: "新着エピソード" });
   const titles = latest.locator("li strong");
   await expect(titles).toHaveText([
@@ -85,6 +113,7 @@ test("registers feeds and lets listeners manage what appears in latest", async (
     .getByRole("button", { name: "再生済み: 番組A 9", exact: true })
     .click();
   await expect(titles.last()).toHaveText("番組B 8");
+  await expect(toast).toHaveText("再生済みにしました。");
 
   await page.reload();
   await page.locator("summary").getByText("番組A", { exact: true }).click();
@@ -199,6 +228,7 @@ test("removing a playing show clears its files and retains a removable re-subscr
   await page
     .getByRole("button", { name: "番組を削除: 削除対象", exact: true })
     .click();
+  await expect(page.getByText("番組を削除しました。")).toBeVisible();
   await expect(page.locator("audio")).toHaveCount(0);
   const savedUrls = () =>
     page.evaluate(async () => {
@@ -224,6 +254,7 @@ test("removing a playing show clears its files and retains a removable re-subscr
   await candidates
     .getByRole("button", { name: "再登録候補を削除: 削除対象", exact: true })
     .click();
+  await expect(page.getByText("再登録候補を削除しました。")).toBeVisible();
   await page.reload();
   await input.fill("削除対象");
   await expect(candidates).toHaveCount(0);
@@ -314,6 +345,8 @@ test.describe("mobile layout", () => {
       );
     const collapsed = await measurements();
     const region = page.getByRole("region", { name: "番組", exact: true });
+    const rows = region.locator(".show-card .episode-row");
+    await expect(rows).toHaveCount(0);
     const hasOverflow = () =>
       region.evaluate((element) => element.scrollHeight > element.clientHeight);
     expect(await hasOverflow()).toBe(false);
@@ -331,11 +364,14 @@ test.describe("mobile layout", () => {
         trash.y >= heading.y &&
         trash.y + trash.height <= heading.y + heading.height,
     ).toBe(true);
+    const toast = page.getByRole("status", { name: "操作結果" });
+    await expect(toast).toHaveText("番組を追加しました。");
     await summary.click();
+    await expect(rows).toHaveCount(8);
+    await expect(toast).toHaveText("番組を追加しました。");
     expect(await hasOverflow()).toBe(true);
     expect(await measurements()).toEqual(collapsed);
 
-    const rows = region.locator(".episode-row");
     const actionColumns = await rows.evaluateAll((elements) =>
       elements.map((element) => {
         const group = element.querySelector(".episode-actions");
@@ -367,6 +403,7 @@ test.describe("mobile layout", () => {
     await expect(added).toBeDisabled();
     expect((await added.boundingBox())?.width).toBe(original?.width);
     await summary.click();
+    await expect(rows).toHaveCount(0);
     expect(await measurements()).toEqual(collapsed);
   });
 });

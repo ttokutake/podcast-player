@@ -4,7 +4,6 @@ import {
   relayRequest,
 } from "./audio-relay-route";
 import { type Episode, episodeId, type Show, webUrl } from "./catalog";
-import { isLoopback } from "./local-audio-url";
 
 const itunesNamespace = "http://www.itunes.com/dtds/podcast-1.0.dtd";
 
@@ -17,8 +16,8 @@ async function fetchFeed(url: string) {
   try {
     const response = await fetch(url, options);
     return { response, baseUrl: response.url || url };
-  } catch (error) {
-    if (isLoopback(location.hostname)) throw error;
+  } catch {
+    // Retry through the same-origin relay when the browser cannot fetch the feed.
   }
   const response = await fetch(feedRelayRoute, {
     ...options,
@@ -38,10 +37,17 @@ export async function loadShow(
       `フィードの取得に失敗しました（HTTP ${response.status}）。`,
     );
   const showUrl = keepSubscriptionUrl ? url : webUrl(baseUrl);
-  const xml = new DOMParser().parseFromString(
-    await response.text(),
-    "application/xml",
-  );
+  const sourceXml = await response.text();
+  const parser = new DOMParser();
+  let xml = parser.parseFromString(sourceXml, "application/xml");
+  if (xml.querySelector("parsererror")) {
+    const repaired = sourceXml.replace(
+      /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|&(?!(?:amp|apos|gt|lt|quot|#\d+|#x[\da-fA-F]+);)/g,
+      (token) => (token === "&" ? "&amp;" : token),
+    );
+    if (repaired !== sourceXml)
+      xml = parser.parseFromString(repaired, "application/xml");
+  }
   const channel = xml.querySelector("rss > channel");
   if (!channel || xml.querySelector("parsererror"))
     throw new Error("有効なRSSフィードを確認できませんでした。");

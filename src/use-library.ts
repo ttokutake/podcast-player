@@ -50,12 +50,10 @@ export function useLibrary() {
 
   function removeFeedCandidate(url: string) {
     const next = feedHistory.filter((entry) => entry.url !== url);
-    if (!writeFeedHistory(next)) {
-      setFeedError("再登録候補の削除をブラウザに保存できませんでした。");
-      return;
-    }
+    if (!writeFeedHistory(next)) return false;
     setFeedError("");
     setFeedHistory(next);
+    return true;
   }
 
   async function addShow() {
@@ -66,15 +64,20 @@ export function useLibrary() {
       const show = await loadShow(requestedUrl);
       if (show.url !== requestedUrl) subscriptionUrl(show.url, shows);
       rememberShow(show);
-      if (!saveShows([...shows, show]))
-        setFeedError("番組をブラウザに保存できませんでした。");
+      const stored = saveShows([...shows, show]);
+      const message = stored
+        ? "番組を追加しました。"
+        : "番組をブラウザに保存できませんでした。";
+      if (!stored) setFeedError(message);
       setFeedUrl("");
+      return message;
     } catch (cause) {
-      setFeedError(
+      const message =
         cause instanceof Error && !(cause instanceof TypeError)
           ? cause.message
-          : "フィードに接続できませんでした。URLを確認してください。",
-      );
+          : "フィードに接続できませんでした。URLを確認してください。";
+      setFeedError(message);
+      return message;
     } finally {
       setBusy(false);
     }
@@ -93,6 +96,7 @@ export function useLibrary() {
       );
       if (!stored) errors.push("更新結果をブラウザに保存できませんでした。");
       setFeedError(errors.join(" "));
+      return errors.length === 0;
     } finally {
       setBusy(false);
     }
@@ -119,10 +123,7 @@ export function useLibrary() {
   function removeShow(show: Show, playback: PlaybackState) {
     const previous = { shows, playlist, playback };
     const next = removeShowData(show.url, previous);
-    if (!persistLibraryRemoval(previous, next)) {
-      setFeedError("番組の削除をブラウザに保存できませんでした。");
-      return undefined;
-    }
+    if (!persistLibraryRemoval(previous, next)) return undefined;
     setFeedError("");
     setPlaylistError("");
     setShows(next.shows);
@@ -135,6 +136,7 @@ export function useLibrary() {
     shows,
     playlist,
     feedUrl,
+    feedHistory,
     busy,
     feedError,
     playlistError,

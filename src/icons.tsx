@@ -1,4 +1,5 @@
 type IconName =
+  | "volume"
   | "play"
   | "pause"
   | "back"
@@ -26,6 +27,9 @@ export function Icon({ name }: { name: IconName }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
+      {name === "volume" && (
+        <path d="M3 9v6h4l5 4V5L7 9H3Zm12 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" />
+      )}
       {name === "play" && (
         <path d="M8 4.75 20 12 8 19.25Z" fill="currentColor" stroke="none" />
       )}
