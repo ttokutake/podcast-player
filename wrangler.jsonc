@@ -19,5 +19,19 @@
       "namespace_id": "628020",
       "simple": { "limit": 120, "period": 60 }
     }
-  ]
+  ],
+  "previews": {
+    "ratelimits": [
+      {
+        "name": "AUDIO_RATE_LIMIT",
+        "namespace_id": "628021",
+        "simple": { "limit": 20, "period": 60 }
+      },
+      {
+        "name": "RELAY_RATE_LIMIT",
+        "namespace_id": "628022",
+        "simple": { "limit": 120, "period": 60 }
+      }
+    ]
+  }
 }
