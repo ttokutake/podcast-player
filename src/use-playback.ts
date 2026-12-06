@@ -257,10 +257,11 @@ export function usePlayback(
     if (next) {
       loadEpisode(next);
       void playAudio();
-    } else {
-      loadedEpisode.current = null;
-      setAudioSource(undefined);
+      return false;
     }
+    closePlayer();
+    update({ ...current.current, episodeId: "" });
+    return true;
   }
 
   function mediaError(media: HTMLAudioElement) {
