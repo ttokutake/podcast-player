@@ -123,8 +123,10 @@ describe("catalog rules", () => {
       playlist: [gone, other],
       playback: {
         episodeId: gone.id,
-        positions: { [gone.id]: 23, [other.id]: 10 },
-        played: [gone.id, other.id],
+        episodes: {
+          [gone.id]: { position: 0, played: true },
+          [other.id]: { position: 10, played: false },
+        },
       },
     };
     expect(removeShowData(removed.url, previous)).toEqual({
@@ -132,8 +134,7 @@ describe("catalog rules", () => {
       playlist: [other],
       playback: {
         episodeId: "",
-        positions: { [other.id]: 10 },
-        played: [other.id],
+        episodes: { [other.id]: { position: 10, played: false } },
       },
     });
     previous.playback.episodeId = other.id;

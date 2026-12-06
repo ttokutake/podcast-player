@@ -10,16 +10,16 @@ import {
   it,
   vi,
 } from "vitest";
-import { localRelay } from "../server/local-relay";
-import { fetchPublic } from "../server/local-upstream";
 import {
   audioRelayRoute,
   feedRelayRoute,
   feedSourceHeader,
   relayRequest,
-} from "./audio-relay-route";
+} from "../src/audio-relay-route";
+import { localRelay } from "./local-relay";
+import { fetchPublic } from "./local-upstream";
 
-vi.mock("../server/local-upstream", () => ({ fetchPublic: vi.fn() }));
+vi.mock("./local-upstream", () => ({ fetchPublic: vi.fn() }));
 const upstream = vi.mocked(fetchPublic);
 const feed = "https://podcast.example.org/show.rss";
 const redirectedFeed = "https://cdn.example.org/series/rss.xml";

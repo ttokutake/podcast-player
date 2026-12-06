@@ -63,13 +63,17 @@ export function usePlayback(
     if (!episode || loadedEpisode.current !== episode.id) return;
     setPosition(time);
     const state = current.current;
-    if (state.played.includes(episode.id)) return;
-    if (
-      !exact &&
-      Math.floor(state.positions[episode.id] ?? 0) === Math.floor(time)
-    )
+    const history = state.episodes[episode.id];
+    if (history?.played) return;
+    if (!exact && Math.floor(history?.position ?? 0) === Math.floor(time))
       return;
-    update({ ...state, positions: { ...state.positions, [episode.id]: time } });
+    update({
+      ...state,
+      episodes: {
+        ...state.episodes,
+        [episode.id]: { position: time, played: false },
+      },
+    });
   }
 
   function resetControls() {
@@ -134,14 +138,10 @@ export function usePlayback(
     }
 
     const state = current.current;
-    const positions = { ...state.positions };
-    delete positions[id];
+    const episodes = { ...state.episodes };
+    delete episodes[id];
     closePlayer();
-    update({
-      episodeId: "",
-      positions,
-      played: state.played.filter((playedId) => playedId !== id),
-    });
+    update({ episodeId: "", episodes });
     return true;
   }
 
@@ -161,23 +161,14 @@ export function usePlayback(
 
   function setEpisodePlayed(id: string, played: boolean) {
     const state = current.current;
-    const alreadyPlayed = state.played.includes(id);
-    if (
-      alreadyPlayed === played &&
-      (!played || !Object.hasOwn(state.positions, id))
-    )
-      return;
-    const positions = { ...state.positions };
-    if (played) delete positions[id];
-    update({
-      ...state,
-      positions,
-      played: played
-        ? alreadyPlayed
-          ? state.played
-          : [...state.played, id]
-        : state.played.filter((item) => item !== id),
-    });
+    if ((state.episodes[id]?.played ?? false) === played) return;
+    const episodes = { ...state.episodes };
+    if (played) {
+      episodes[id] = { position: 0, played: true };
+    } else {
+      delete episodes[id];
+    }
+    update({ ...state, episodes });
   }
 
   async function playAudio() {
@@ -236,7 +227,7 @@ export function usePlayback(
     if (!episode) return;
     const length = Number.isFinite(media.duration) ? media.duration : 0;
     const savedPosition = clampPosition(
-      current.current.positions[episode.id] ?? 0,
+      current.current.episodes[episode.id]?.position ?? 0,
       length,
     );
     const start =
@@ -294,7 +285,9 @@ export function usePlayback(
     duration,
     episode,
     error,
-    played: saved.played,
+    played: Object.keys(saved.episodes).filter(
+      (id) => saved.episodes[id].played,
+    ),
     playing,
     position,
     selectedItem,

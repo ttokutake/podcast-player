@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker from "../server/worker";
 import {
   audioRelayRoute,
   feedRelayRoute,
   feedSourceHeader,
   relayRequest,
-} from "./audio-relay-route";
+} from "../src/audio-relay-route";
+import worker from "./worker";
 
 const feed = "https://podcasts.example.com/feed.xml";
 const audio = "https://audio.example.com/episode.mp3";

@@ -17,7 +17,7 @@ describe("saved playback", () => {
     expect(parsePlayback("3")).toEqual(defaultPlayback);
     expect(parsePlayback('{"played":["finished",123]}')).toEqual({
       ...defaultPlayback,
-      played: ["finished"],
+      episodes: { finished: { position: 0, played: true } },
     });
   });
 
@@ -31,9 +31,44 @@ describe("saved playback", () => {
     );
     expect(state).toEqual({
       episodeId: "evening",
-      positions: { morning: 4.2, evening: 12 },
-      played: [],
+      episodes: {
+        morning: { position: 4.2, played: false },
+        evening: { position: 12, played: false },
+      },
     });
+  });
+
+  it("migrates legacy playback once and retries after a failed write", () => {
+    let raw = JSON.stringify({
+      episodeId: "resuming",
+      positions: { resuming: 12.5, finished: 90, invalid: -1 },
+      played: ["finished", "archived", 42],
+    });
+    const original = raw;
+    const setItem = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error("Storage full");
+      })
+      .mockImplementation((_key: string, value: string) => {
+        raw = value;
+      });
+    vi.stubGlobal("localStorage", { getItem: () => raw, setItem });
+    const expected = {
+      episodeId: "resuming",
+      episodes: {
+        resuming: { position: 12.5, played: false },
+        finished: { position: 0, played: true },
+        archived: { position: 0, played: true },
+      },
+    };
+
+    expect(readPlayback()).toEqual(expected);
+    expect(raw).toBe(original);
+    expect(readPlayback()).toEqual(expected);
+    expect(JSON.parse(raw)).toEqual(expected);
+    expect(readPlayback()).toEqual(expected);
+    expect(setItem).toHaveBeenCalledTimes(2);
   });
 
   it("stores playback and volume independently, including mute", () => {
@@ -44,8 +79,7 @@ describe("saved playback", () => {
     });
     const state = {
       episodeId: "episode",
-      positions: { episode: 12 },
-      played: [],
+      episodes: { episode: { position: 12, played: false } },
     };
     expect(readVolume()).toBe(1);
     expect(writePlayback(state)).toBe(true);
