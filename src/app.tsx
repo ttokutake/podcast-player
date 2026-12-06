@@ -16,9 +16,7 @@ import { usePlayback } from "./use-playback";
 export function App() {
   const library = useLibrary();
   const { playlist, refreshShows, shows } = library;
-  const [view, setView] = useState(
-    () => readLibraryView() ?? (shows.length ? "latest" : "shows"),
-  );
+  const [view, setView] = useState(() => readLibraryView() ?? "shows");
   const [playerExpanded, setPlayerExpanded] = useState(false);
   const [toast, setToast] = useState<{ message: string }>();
   useEffect(() => {
@@ -62,13 +60,7 @@ export function App() {
   function moveEpisode(id: string, targetId: string) {
     const next = movePlaylistEpisode(playlist, id, targetId);
     if (next === playlist) return;
-    const saved = library.savePlaylist(next);
-    if (saved) player.playlistReordered(next);
-    notify(
-      saved
-        ? "プレイリストの順番を変更しました。"
-        : "順番の変更を保存できませんでした。",
-    );
+    if (library.savePlaylist(next)) player.playlistReordered(next);
   }
 
   function renderEpisode(item: Episode, details: string, show?: Show) {

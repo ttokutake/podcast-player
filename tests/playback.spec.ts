@@ -84,6 +84,24 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(toast).toBeEmpty();
   await page.clock.resume();
   const volumeButton = player.getByRole("button", { name: "音量調整" });
+  const controlPositions = await player
+    .locator(".controls")
+    .evaluate((controls) => {
+      const { left, right } = controls.getBoundingClientRect();
+      return {
+        center: (left + right) / 2,
+        end: right,
+        playCenter: controls.querySelector(".play")?.getBoundingClientRect().x,
+        playWidth: controls.querySelector(".play")?.getBoundingClientRect()
+          .width,
+        volumeEnd: controls.querySelector(".volume")?.getBoundingClientRect()
+          .right,
+      };
+    });
+  expect(
+    (controlPositions.playCenter ?? 0) + (controlPositions.playWidth ?? 0) / 2,
+  ).toBeCloseTo(controlPositions.center);
+  expect(controlPositions.volumeEnd).toBeCloseTo(controlPositions.end);
   await expect(volumeButton).toHaveAttribute("aria-expanded", "false");
   await volumeButton.click();
   await expect(volumeButton).toHaveAttribute("aria-expanded", "true");
@@ -146,6 +164,28 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await volumeButton.click();
   await expect(volume).toHaveValue("0.4");
   await expect(page.locator(".times span")).toHaveText(["0:00:10", "0:00:24"]);
+  await page.locator(".show-summary").click();
+  const morning = JSON.stringify([
+    new URL("/test-show.xml", page.url()).href,
+    "0",
+  ]);
+  const readPlayback = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem("podcast-player:v1") ?? "{}"),
+    );
+  expect((await readPlayback()).positions[morning]).toBe(10);
+  await page
+    .getByRole("button", { name: "再生済み: 朝のエピソード", exact: true })
+    .click();
+  const playback = await readPlayback();
+  expect(playback.played).toContain(morning);
+  expect(playback.positions[morning]).toBeUndefined();
+  await page
+    .getByRole("button", { name: "未再生に戻す: 朝のエピソード", exact: true })
+    .click();
+  await page.reload();
+  await details.click();
+  await expect(slider).toHaveValue("0");
 });
 
 test("saves playlist audio and removes the files on completion or removal", async ({
@@ -265,7 +305,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     const playback = await savedPlayback();
     expect(playback.episodeId).toBe("");
     expect(playback.positions[evening]).toBeUndefined();
-    expect(playback.positions[morning]).toBeGreaterThan(0);
+    expect(playback.positions[morning]).toBeUndefined();
     expect(playback.played).toEqual([morning]);
     await page.reload();
     await expect(player).toHaveCount(0);

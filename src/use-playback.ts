@@ -63,6 +63,7 @@ export function usePlayback(
     if (!episode || loadedEpisode.current !== episode.id) return;
     setPosition(time);
     const state = current.current;
+    if (state.played.includes(episode.id)) return;
     if (
       !exact &&
       Math.floor(state.positions[episode.id] ?? 0) === Math.floor(time)
@@ -160,11 +161,21 @@ export function usePlayback(
 
   function setEpisodePlayed(id: string, played: boolean) {
     const state = current.current;
-    if (state.played.includes(id) === played) return;
+    const alreadyPlayed = state.played.includes(id);
+    if (
+      alreadyPlayed === played &&
+      (!played || !Object.hasOwn(state.positions, id))
+    )
+      return;
+    const positions = { ...state.positions };
+    if (played) delete positions[id];
     update({
       ...state,
+      positions,
       played: played
-        ? [...state.played, id]
+        ? alreadyPlayed
+          ? state.played
+          : [...state.played, id]
         : state.played.filter((item) => item !== id),
     });
   }
