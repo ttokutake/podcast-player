@@ -210,6 +210,9 @@ test("saves playlist audio and removes the files on completion or removal", asyn
       )
       .toBeGreaterThan(0);
     await expect.poll(savedCount).toBe(1);
+    await expect(
+      playlist.getByRole("button", { name: /^朝のエピソード/ }),
+    ).toHaveCount(0);
     const savedPlayback = () =>
       page.evaluate(() =>
         JSON.parse(localStorage.getItem("podcast-player:v1") ?? "{}"),
@@ -249,9 +252,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     await page
       .getByRole("button", { name: "プレイリスト", exact: true })
       .click();
-    await expect(
-      playlist.getByRole("button", { name: /^朝のエピソード/ }),
-    ).toBeVisible();
+    await expect(playlist.locator(".episode-row")).toHaveCount(0);
     await expect(page.getByRole("img", { name: /ダウンロード/ })).toHaveCount(
       0,
     );
@@ -259,6 +260,14 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     await page.getByRole("button", { name: "新着", exact: true }).click();
     const latest = page.getByRole("region", { name: "新着エピソード" });
     await expect(latest.locator("li strong")).toHaveText(["夕方のエピソード"]);
+    await page.getByRole("button", { name: "番組", exact: true }).click();
+    await page.locator(".show-summary").click();
+    await expect(
+      page.getByRole("button", {
+        name: "未再生に戻す: 朝のエピソード",
+        exact: true,
+      }),
+    ).toHaveAttribute("data-played", "true");
   } finally {
     finishDownload();
   }

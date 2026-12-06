@@ -3,7 +3,7 @@ type IconName =
   | "inbox"
   | "queue"
   | "plus"
-  | "refresh"
+  | "grip"
   | "chevron"
   | "volume"
   | "play"
@@ -39,7 +39,12 @@ export function Icon({ name }: { name: IconName }) {
       )}
       {name === "queue" && <path d="M4 6h16M4 12h16M4 18h10" />}
       {name === "plus" && <path d="M12 5v14M5 12h14" />}
-      {name === "refresh" && <path d="M20 7v5h-5m5 0a8 8 0 1 0-2.5 6" />}
+      {name === "grip" && (
+        <path
+          d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01"
+          strokeWidth="3"
+        />
+      )}
       {name === "chevron" && <path d="m6 15 6-6 6 6" />}
       {name === "volume" && (
         <path d="M3 9v6h4l5 4V5L7 9H3Zm12 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" />

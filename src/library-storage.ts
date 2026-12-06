@@ -10,6 +10,25 @@ import { type PlaybackState, writePlayback } from "./storage";
 const key = "podcast-player:shows:v1";
 const playlistKey = "podcast-player:playlist:v1";
 const historyKey = "podcast-player:feed-history:v1";
+const lastRefreshKey = "podcast-player:last-refresh:v1";
+
+export function readLastRefresh() {
+  try {
+    const value = Number(localStorage.getItem(lastRefreshKey));
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function writeLastRefresh(value: number) {
+  try {
+    localStorage.setItem(lastRefreshKey, String(value));
+  } catch {
+    // The current session still retains the refresh time.
+  }
+}
+
 export function readShows(): Show[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { audioRelayRoute, relayRequest } from "./audio-relay-route";
 import { episodeId, type PlaylistEpisode } from "./catalog";
 import { createDownloadManager, type Download } from "./download-manager";
-import { localAudioHeader, localAudioRoute } from "./local-audio-url";
 
 const origin = "http://127.0.0.1:4173";
 const one: PlaylistEpisode = {
@@ -123,21 +122,24 @@ describe("audio download and cache integration", () => {
     expect(stored.size).toBe(0);
   });
 
-  it("falls back to the same-origin relay when the direct download fails in production", async () => {
-    vi.stubGlobal("location", { hostname: "podcast.example.org" });
-    const feed = "https://podcast.example.org/feed.xml";
-    const episode = { ...one, id: episodeId(feed, "one") };
-    fetchAudio
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(audioResponse());
-    await manager()([episode]);
-    expect(fetchAudio).toHaveBeenNthCalledWith(
-      2,
-      audioRelayRoute,
-      expect.objectContaining(relayRequest({ feed, url: one.audioUrl })),
-    );
-    expect(statuses.get(episode.id)?.status).toBe("ready");
-  });
+  it.each(["127.0.0.1", "podcast.example.org"])(
+    "falls back to the same-origin relay at %s",
+    async (hostname) => {
+      vi.stubGlobal("location", { hostname });
+      const feed = "https://podcast.example.org/feed.xml";
+      const episode = { ...one, id: episodeId(feed, "one") };
+      fetchAudio
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(audioResponse());
+      await manager()([episode]);
+      expect(fetchAudio).toHaveBeenNthCalledWith(
+        2,
+        audioRelayRoute,
+        expect.objectContaining(relayRequest({ feed, url: one.audioUrl })),
+      );
+      expect(statuses.get(episode.id)?.status).toBe("ready");
+    },
+  );
 
   it("aborts a download removed before the response, without saving or reporting failure", async () => {
     let signal: AbortSignal | null | undefined;
@@ -181,17 +183,5 @@ describe("audio download and cache integration", () => {
     } finally {
       finishWrite();
     }
-  });
-
-  it("uses the same-origin relay and its request header for supported Anchor audio", async () => {
-    const media =
-      "https://d3ctxlq1ktw2nl.cloudfront.net/staging/2026-11-3/44f9577e-804b-2d12-7a09-4b590535c87e.mp3";
-    const enclosure = `https://anchor.fm/s/10c0ff8b8/podcast/play/130558711/${encodeURIComponent(media)}`;
-    fetchAudio.mockResolvedValueOnce(audioResponse());
-    await manager()([{ ...one, audioUrl: enclosure }]);
-    expect(fetchAudio).toHaveBeenCalledWith(
-      `${localAudioRoute}?${new URLSearchParams({ url: enclosure })}`,
-      expect.objectContaining({ headers: { [localAudioHeader]: "1" } }),
-    );
   });
 });

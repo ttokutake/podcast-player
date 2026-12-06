@@ -113,3 +113,17 @@ export function removeShowData(
     },
   };
 }
+
+export function movePlaylistEpisode(
+  playlist: PlaylistEpisode[],
+  id: string,
+  targetId: string,
+) {
+  const from = playlist.findIndex((item) => item.id === id);
+  const to = playlist.findIndex((item) => item.id === targetId);
+  if (from < 0 || to < 0 || from === to) return playlist;
+  const next = [...playlist];
+  next.splice(from, 1);
+  next.splice(to, 0, playlist[from]);
+  return next;
+}

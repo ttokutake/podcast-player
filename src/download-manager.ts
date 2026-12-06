@@ -1,10 +1,5 @@
 import { audioRelayRoute, relayRequest } from "./audio-relay-route";
 import type { PlaylistEpisode } from "./catalog";
-import {
-  audioDownloadUrl,
-  isLoopback,
-  localAudioHeader,
-} from "./local-audio-url";
 
 const cacheName = "podcast-player:audio:v1";
 
@@ -31,21 +26,13 @@ async function removeOrphans(episodes: PlaylistEpisode[]) {
 }
 
 async function fetchAudio(episode: PlaylistEpisode, signal: AbortSignal) {
-  const url = audioDownloadUrl(episode.audioUrl, location.hostname);
+  const url = episode.audioUrl;
   const options = {
     signal,
     cache: "no-store",
     credentials: "omit",
     referrerPolicy: "no-referrer",
   } as const;
-  if (isLoopback(location.hostname)) {
-    return fetch(url, {
-      ...options,
-      headers:
-        url === episode.audioUrl ? undefined : { [localAudioHeader]: "1" },
-    });
-  }
-
   try {
     const response = await fetch(url, options);
     if (response.status === 200) return response;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   type PlaylistEpisode,
   removeShowData,
@@ -10,9 +10,11 @@ import { loadShow, refreshSubscriptions } from "./feeds";
 import {
   persistLibraryRemoval,
   readFeedHistory,
+  readLastRefresh,
   readPlaylist,
   readShows,
   writeFeedHistory,
+  writeLastRefresh,
   writePlaylist,
   writeShows,
 } from "./library-storage";
@@ -32,7 +34,13 @@ export function useLibrary() {
   const [busy, setBusy] = useState(false);
   const [feedError, setFeedError] = useState("");
 
-  const candidates = suggestFeeds(feedHistory, shows, feedUrl);
+  const lastRefresh = useRef(0);
+  const feedOperation = useRef(false);
+  const registered = new Set(shows.map(({ url }) => url));
+  const availableHistory = feedHistory.filter(
+    ({ url }) => !registered.has(url),
+  );
+  const candidates = suggestFeeds(availableHistory, [], feedUrl);
 
   function saveShows(next: Show[]) {
     setShows(next);
@@ -56,35 +64,80 @@ export function useLibrary() {
     return true;
   }
 
-  async function addShow() {
+  async function addShows() {
+    if (feedOperation.current) return "";
+    const urls = Array.from(
+      new Set(
+        feedUrl
+          .split(/\r?\n/)
+          .map((url) => url.trim())
+          .filter(Boolean),
+      ),
+    );
+    if (!urls.length) return "RSSフィードのURLを入力してください。";
+
+    feedOperation.current = true;
     setFeedError("");
     setBusy(true);
+    const nextShows = [...shows];
+    let nextHistory = feedHistory;
+    const failed: string[] = [];
+    const errors: string[] = [];
     try {
-      const requestedUrl = subscriptionUrl(feedUrl, shows);
-      const show = await loadShow(requestedUrl);
-      if (show.url !== requestedUrl) subscriptionUrl(show.url, shows);
-      rememberShow(show);
-      const stored = saveShows([...shows, show]);
-      const message = stored
+      for (const input of urls) {
+        try {
+          const requestedUrl = subscriptionUrl(input, nextShows);
+          const show = await loadShow(requestedUrl);
+          if (show.url !== requestedUrl) subscriptionUrl(show.url, nextShows);
+          nextShows.push(show);
+          nextHistory = [
+            { title: show.title, url: show.url },
+            ...nextHistory.filter(({ url }) => url !== show.url),
+          ];
+        } catch (cause) {
+          failed.push(input);
+          errors.push(
+            cause instanceof Error && !(cause instanceof TypeError)
+              ? cause.message
+              : "フィードに接続できませんでした。URLを確認してください。",
+          );
+        }
+      }
+      const added = nextShows.length - shows.length;
+      if (added && !writeShows(nextShows)) {
+        const message = "番組をブラウザに保存できませんでした。";
+        setFeedError(message);
+        return message;
+      }
+      if (added) {
+        setShows(nextShows);
+        setFeedHistory(nextHistory);
+        writeFeedHistory(nextHistory);
+      }
+      setFeedUrl(failed.join("\n"));
+      setFeedError(errors.join(" "));
+      if (!added) return errors[0];
+      if (failed.length)
+        return `${added}件を追加し、${failed.length}件を追加できませんでした。`;
+      return added === 1
         ? "番組を追加しました。"
-        : "番組をブラウザに保存できませんでした。";
-      if (!stored) setFeedError(message);
-      setFeedUrl("");
-      return message;
-    } catch (cause) {
-      const message =
-        cause instanceof Error && !(cause instanceof TypeError)
-          ? cause.message
-          : "フィードに接続できませんでした。URLを確認してください。";
-      setFeedError(message);
-      return message;
+        : `${added}件の番組を追加しました。`;
     } finally {
+      feedOperation.current = false;
       setBusy(false);
     }
   }
 
   async function refreshShows() {
-    if (shows.length === 0) return;
+    const now = Date.now();
+    const refreshedAt = Math.max(lastRefresh.current, readLastRefresh());
+    if (
+      feedOperation.current ||
+      shows.length === 0 ||
+      (now >= refreshedAt && now - refreshedAt < 60 * 60 * 1000)
+    )
+      return;
+    feedOperation.current = true;
     setBusy(true);
     setFeedError("");
     try {
@@ -96,8 +149,10 @@ export function useLibrary() {
       );
       if (!stored) errors.push("更新結果をブラウザに保存できませんでした。");
       setFeedError(errors.join(" "));
-      return errors.length === 0;
+      lastRefresh.current = Date.now();
+      writeLastRefresh(lastRefresh.current);
     } finally {
+      feedOperation.current = false;
       setBusy(false);
     }
   }
@@ -110,14 +165,6 @@ export function useLibrary() {
     setPlaylistError("");
     setPlaylist(next);
     return true;
-  }
-
-  function releaseDownload(id: string) {
-    savePlaylist(
-      playlist.map((item) =>
-        item.id === id ? { ...item, downloadReleased: true } : item,
-      ),
-    );
   }
 
   function removeShow(show: Show, playback: PlaybackState) {
@@ -136,17 +183,16 @@ export function useLibrary() {
     shows,
     playlist,
     feedUrl,
-    feedHistory,
+    feedHistory: availableHistory,
     busy,
     feedError,
     playlistError,
     candidates,
-    addShow,
+    addShows,
     refreshShows,
     removeShow,
     removeFeedCandidate,
     setFeedUrl,
     savePlaylist,
-    releaseDownload,
   };
 }
