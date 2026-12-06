@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { episodeId, removeShowData, type Show } from "./catalog";
 import {
   persistLibraryRemoval,
+  readLastRefresh,
   readLibraryView,
   readPlaylist,
   readShows,
+  writeLastRefresh,
   writeLibraryView,
   writePlaylist,
   writeShows,
@@ -58,6 +60,14 @@ function readLibrary() {
 }
 
 describe("local library persistence", () => {
+  it("persists the last refresh time and treats invalid values as never refreshed", () => {
+    expect(readLastRefresh()).toBe(0);
+    const refreshedAt = Date.UTC(2026, 0, 20, 12);
+    writeLastRefresh(refreshedAt);
+    expect(readLastRefresh()).toBe(refreshedAt);
+    values.set("podcast-player:last-refresh:v1", "invalid");
+    expect(readLastRefresh()).toBe(0);
+  });
   it("restores a known view and ignores absent or invalid saved views", () => {
     expect(readLibraryView()).toBeUndefined();
     writeLibraryView("playlist");
