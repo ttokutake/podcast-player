@@ -53,6 +53,10 @@
 
 GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、Alloyのモデル検査、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、Cloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。PRのプレビューと `main` の本番ビルドは別のチェックです。
 
+CodeQLはPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
+
+PRの `verify` ではDependency Reviewも実行します。依存関係の差分に重大度 `high` 以上の既知の脆弱性が含まれる場合に失敗します。GitHubの依存関係グラフが検査対象を提供します。
+
 ### Alloyによる再生完了のモデル検査
 
 [`playlist-completion.als`](playlist-completion.als) は、再生完了の直前と直後を最大5話で比較します。再生済みの記録と新着・プレイリスト・音声キャッシュからの削除、残る項目の順番、次話の選択を検査します。途中の話から次へ進む例と、最後の話で停止する例も探索します。ブラウザや実装との対応はE2Eテストで確認します。
@@ -66,4 +70,4 @@ java -jar org.alloytools.alloy.dist.jar exec -c completeFromMiddle -n -t none -o
 java -jar org.alloytools.alloy.dist.jar exec -c completeLast -n -t none -o .alloy/last docs/playlist-completion.als
 ```
 
-依存更新は `renovate.json` でnpm系の更新PRを対象とし、公開から3日経過した版のみ提案します。メジャー更新を含め、GitHubの必須チェック `verify` が通れば自動マージの対象です。`pnpm-workspace.yaml` は直接・間接依存とも公開後4320分の条件を適用します。運用には対象リポジトリへのRenovate GitHub Appの接続と、GitHubの自動マージの有効化が必要です。
+依存更新は `renovate.json` でnpm系の更新PRを対象とし、通常は公開から3日経過した版を提案します。メジャー更新を含め、GitHubの必須チェック `verify` が通れば自動マージの対象です。`pnpm-workspace.yaml` は直接・間接依存に公開後4320分の条件を適用します。GitHubの脆弱性アラートに対する修正は待機せず、Renovateが修正版に限ってpnpmの例外を追加します。脆弱性修正のPRにも必須CIが適用されます。
