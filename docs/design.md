@@ -68,4 +68,4 @@ java -jar org.alloytools.alloy.dist.jar exec -c completeFromMiddle -n -t none -o
 java -jar org.alloytools.alloy.dist.jar exec -c completeLast -n -t none -o .alloy/last docs/playlist-completion.als
 ```
 
-依存更新は `renovate.json` でnpm系の更新PRを対象とし、公開から3日経過した版のみ提案します。メジャー更新を含め、GitHubの必須チェック `verify` が通れば自動マージの対象です。`pnpm-workspace.yaml` は直接・間接依存とも公開後4320分の条件を適用します。運用には対象リポジトリへのRenovate GitHub Appの接続と、GitHubの自動マージの有効化が必要です。
+依存更新は `renovate.json` でnpm系の更新PRを対象とし、通常は公開から3日経過した版を提案します。メジャー更新を含め、GitHubの必須チェック `verify` が通れば自動マージの対象です。`pnpm-workspace.yaml` は直接・間接依存に公開後4320分の条件を適用します。GitHubの脆弱性アラートに対する修正は待機せず、Renovateが修正版に限ってpnpmの例外を追加します。脆弱性修正のPRにも必須CIが適用されます。

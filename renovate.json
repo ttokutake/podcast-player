@@ -6,7 +6,11 @@
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "internalChecksFilter": "strict",
   "vulnerabilityAlerts": {
-    "minimumReleaseAge": "3 days"
+    "enabled": true,
+    "minimumReleaseAge": null
+  },
+  "toolSettings": {
+    "pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
   },
   "automerge": true,
   "automergeType": "pr",
