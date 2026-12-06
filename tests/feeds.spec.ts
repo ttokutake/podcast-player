@@ -85,26 +85,26 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   }
   await page.goto("/");
   await page.locator(".feed-panel summary").click();
-  await page
-    .getByLabel("RSSフィードのURL", { exact: true })
-    .fill(new URL("/invalid.xml", page.url()).href);
-  await page.getByRole("button", { name: "登録", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("有効なRSSフィード");
-  await page
-    .getByLabel("RSSフィードのURL", { exact: true })
-    .fill(
-      [
-        new URL("/feed-a.xml", page.url()).href,
-        new URL("/feed-b.xml", page.url()).href,
-      ].join("\n"),
-    );
-  await page.getByRole("button", { name: "登録", exact: true }).click();
-  await expect(page.locator(".show-summary")).toHaveCount(2);
-
+  const invalidUrl = new URL("/invalid.xml", page.url()).href;
   const input = page.getByRole("textbox", {
     name: "RSSフィードのURL",
     exact: true,
   });
+  await input.fill(
+    [
+      new URL("/feed-a.xml", page.url()).href,
+      invalidUrl,
+      new URL("/feed-b.xml", page.url()).href,
+    ].join("\n"),
+  );
+  await page.getByRole("button", { name: "登録", exact: true }).click();
+  await expect(page.locator(".show-summary")).toHaveCount(2);
+  await expect(page.getByRole("alert")).toContainText("有効なRSSフィード");
+  await expect(input).toHaveValue(invalidUrl);
+  await expect(page.getByRole("status", { name: "操作結果" })).toHaveText(
+    "2件を追加し、1件を追加できませんでした。",
+  );
+
   const history = page.getByRole("list", { name: "以前登録した番組" });
   await input.click();
   await expect(history).toHaveCount(0);
@@ -378,6 +378,62 @@ test("resumes the playlist after reload and closes the player at the end", async
   await expect(seek).toBeHidden();
 });
 
+test("pauses the queue when the next episode could not be downloaded", async ({
+  page,
+}) => {
+  await serveTestAudio(page);
+  await page.route("**/blocked-feed.xml", (route) =>
+    route.fulfill({
+      contentType: "application/rss+xml",
+      body: feed("取得できない話", [1, 2]).replace(
+        "/test-audio.wav",
+        "/unavailable.wav",
+      ),
+    }),
+  );
+  await page.route("**/unavailable.wav", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await page.route("**/api/podcast-audio", (route) =>
+    route.fulfill({ status: 502 }),
+  );
+  await page.goto("/");
+  await subscribe(page, "/blocked-feed.xml", "取得できない話");
+  await page.locator(".show-summary").click();
+  for (const number of [2, 1]) {
+    await page
+      .getByRole("button", {
+        name: `プレイリストに追加: 取得できない話 ${number}`,
+        exact: true,
+      })
+      .click();
+  }
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  const list = page.getByRole("region", { name: "プレイリスト" });
+  await expect(list.getByRole("img", { name: "ダウンロード済み" })).toHaveCount(
+    1,
+  );
+  await expect(
+    list.getByRole("img", { name: "ダウンロードできませんでした" }),
+  ).toHaveCount(1);
+  await list.getByRole("button", { name: /^取得できない話 2/ }).click();
+  const player = page.getByRole("region", { name: "プレイヤー" });
+  await expect(player.getByRole("button", { name: "一時停止" })).toBeVisible();
+  const media = player.locator("audio");
+  await expect
+    .poll(() => media.evaluate((audio: HTMLAudioElement) => audio.duration))
+    .toBe(24);
+  await media.evaluate((audio: HTMLAudioElement) => {
+    audio.currentTime = audio.duration - 0.1;
+  });
+  await expect(player.getByRole("heading")).toHaveText("取得できない話 1");
+  await expect(
+    player.getByRole("button", { name: "再生", exact: true }),
+  ).toBeDisabled();
+  await expect(media).toHaveJSProperty("paused", true);
+  await expect(list.locator("li strong")).toHaveText(["取得できない話 1"]);
+});
+
 test.describe("mobile layout", () => {
   test("keeps input widths and row controls aligned when a show expands", async ({
     page,
@@ -595,6 +651,22 @@ test("reorders the playlist with the drag handle and persists the order", async 
   await page.mouse.move(firstRow.x + 20, 0);
   await expect(list.locator("[data-drop-edge]")).toHaveCount(0);
   await page.mouse.up();
+  await expect(list.locator("li strong")).toHaveText([
+    "並べ替え 2",
+    "並べ替え 3",
+    "並べ替え 1",
+  ]);
+  const grip = list.getByRole("button", {
+    name: "並べ替え: 並べ替え 1",
+    exact: true,
+  });
+  await grip.press("ArrowUp");
+  await expect(list.locator("li strong")).toHaveText([
+    "並べ替え 2",
+    "並べ替え 1",
+    "並べ替え 3",
+  ]);
+  await grip.press("ArrowDown");
   await expect(list.locator("li strong")).toHaveText([
     "並べ替え 2",
     "並べ替え 3",

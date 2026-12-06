@@ -32,6 +32,18 @@ async function openTestShow(page: Page) {
 }
 
 test("plays audio and restores each episode's position", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.storage, "persist", {
+      value: async () => {
+        const key = "test:persistence-requests";
+        sessionStorage.setItem(
+          key,
+          String(Number(sessionStorage.getItem(key)) + 1),
+        );
+        return false;
+      },
+    });
+  });
   await serveTestAudio(page);
   await openTestShow(page);
   const slider = page.getByRole("slider", { name: "再生位置" });
@@ -55,6 +67,11 @@ test("plays audio and restores each episode's position", async ({ page }) => {
       .click();
   }
   await expect(slider).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      sessionStorage.getItem("test:persistence-requests"),
+    ),
+  ).toBe("1");
   const toast = page.getByRole("status", { name: "操作結果" });
   const player = page.getByRole("region", { name: "プレイヤー" });
   await expect(toast).toContainText("プレイリストに追加しました。");
@@ -67,11 +84,14 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(toast).toBeEmpty();
   await page.clock.resume();
   const volumeButton = player.getByRole("button", { name: "音量調整" });
+  await expect(volumeButton).toHaveAttribute("aria-expanded", "false");
   await volumeButton.click();
+  await expect(volumeButton).toHaveAttribute("aria-expanded", "true");
   const volume = player.getByRole("slider", { name: "音量", exact: true });
   await volume.fill("0.4");
   await expect(page.locator("audio")).toHaveJSProperty("volume", 0.4);
   await volumeButton.click();
+  await expect(volumeButton).toHaveAttribute("aria-expanded", "false");
   await expect(volume).toBeHidden();
   await page.getByRole("button", { name: "再生", exact: true }).click();
   await expect(toast).toBeEmpty();

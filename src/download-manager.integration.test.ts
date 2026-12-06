@@ -85,11 +85,22 @@ describe("audio download and cache integration", () => {
   it.each([404, 206])(
     "reports an HTTP %s response as a failed download",
     async (status) => {
-      fetchAudio.mockResolvedValueOnce(
-        new Response("audio unavailable", { status }),
+      const feed = "https://podcast.example.org/feed.xml";
+      const episode = { ...one, id: episodeId(feed, one.id) };
+      fetchAudio
+        .mockResolvedValueOnce(
+          new Response("direct audio unavailable", { status: 404 }),
+        )
+        .mockResolvedValueOnce(
+          new Response("incomplete relay response", { status }),
+        );
+      await manager()([episode]);
+      expect(fetchAudio).toHaveBeenNthCalledWith(
+        2,
+        audioRelayRoute,
+        expect.objectContaining(relayRequest({ feed, url: one.audioUrl })),
       );
-      await manager()([one]);
-      expect(statuses.get(one.id)).toEqual({ status: "failed" });
+      expect(statuses.get(episode.id)).toEqual({ status: "failed" });
       expect(stored.size).toBe(0);
     },
   );
