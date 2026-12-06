@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedListsAudio } from "../server/local-rss";
+import { feedListsAudio } from "./local-rss";
 
 const audio = new URL("https://cdn.example.org/episodes/42.mp3");
 const feed = new URL("https://cdn.example.org/episodes/feed.xml");
