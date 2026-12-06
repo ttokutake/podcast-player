@@ -90,7 +90,7 @@ nav .toolbar-button[aria-pressed="true"] {
   inline-size: 1.5rem;
   block-size: 1.5rem;
 }
-.icon:where(nav *, .feed-panel summary *) {
+.icon:where(nav *) {
   inline-size: 1.15rem;
   block-size: 1.15rem;
 }
@@ -101,16 +101,16 @@ summary {
   overflow-wrap: anywhere;
   font-weight: 650;
 }
-.feed-panel :where(summary) {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
 .feed-panel {
   border-bottom: 1px solid var(--line);
 }
 .feed-panel :where(summary) {
-  padding-inline: 0.5rem;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.25rem;
+  min-block-size: 60px;
   color: var(--green);
 }
 :where(.feed-panel[open] summary) .icon {
@@ -168,6 +168,10 @@ details[open] .show-summary::after {
 }
 .show-summary + ul {
   margin-block-start: 0.25rem;
+}
+.show-all {
+  margin-block: 0.25rem 0.55rem;
+  color: var(--green);
 }
 .show-actions {
   position: absolute;
@@ -244,7 +248,7 @@ details[open] .show-summary::after {
 .episode-actions {
   display: grid;
   grid-template-columns: repeat(2, 44px);
-  padding-block-start: 0.5rem;
+  align-self: center;
 }
 .episode-action {
   display: grid;
@@ -379,6 +383,9 @@ input[type="range"] {
   justify-content: center;
   gap: 0.25rem;
 }
+.player[data-expanded] .controls {
+  position: relative;
+}
 .player button {
   min-inline-size: 44px;
   border: 0;
@@ -395,6 +402,10 @@ input[type="range"] {
 .player .volume {
   color: var(--surface);
   background: #ffffff1c;
+}
+.player[data-expanded] .volume {
+  position: absolute;
+  inset-inline-end: 0;
 }
 .player .volume[aria-expanded="true"] {
   background: var(--lime);

@@ -43,7 +43,9 @@ export function LibraryViews({
         <section key="shows" aria-label="番組">
           <details className="feed-panel">
             <summary>
-              <Icon name="plus" />
+              <span className="cover" aria-hidden="true">
+                <Icon name="plus" />
+              </span>
               番組を追加
             </summary>
             <FeedForm library={library} notify={notify} />
@@ -171,6 +173,8 @@ function ShowEpisodes({
   renderEpisode: (item: Episode, details: string, show?: Show) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const visibleEpisodes = showAll ? show.episodes : show.episodes.slice(0, 20);
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="show-summary">
@@ -178,11 +182,22 @@ function ShowEpisodes({
         <span>{show.title}</span>
       </summary>
       {open && (
-        <ul>
-          {show.episodes.map((item) =>
-            renderEpisode(item, episodeDetails(item), show),
+        <>
+          <ul>
+            {visibleEpisodes.map((item) =>
+              renderEpisode(item, episodeDetails(item), show),
+            )}
+          </ul>
+          {!showAll && show.episodes.length > 20 && (
+            <button
+              className="toolbar-button show-all"
+              type="button"
+              onClick={() => setShowAll(true)}
+            >
+              すべて表示
+            </button>
           )}
-        </ul>
+        </>
       )}
     </details>
   );
