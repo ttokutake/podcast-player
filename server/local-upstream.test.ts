@@ -4,7 +4,7 @@ import type { ClientRequest, IncomingMessage } from "node:http";
 import { get, type RequestOptions } from "node:https";
 import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchPublic } from "../server/local-upstream";
+import { fetchPublic } from "./local-upstream";
 
 vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
 vi.mock("node:https", () => ({ get: vi.fn() }));
