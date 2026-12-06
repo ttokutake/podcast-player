@@ -73,8 +73,10 @@ export function App() {
             notify("エピソードを選択しました。");
             return;
           }
+          const started = await playback;
+          if (player.getSavedPlayback().episodeId !== item.id) return;
           notify(
-            (await playback)
+            started
               ? "再生を開始しました。"
               : "再生できませんでした。音声のダウンロード状態を確認してください。",
           );

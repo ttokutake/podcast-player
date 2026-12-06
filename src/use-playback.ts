@@ -120,11 +120,7 @@ export function usePlayback(
   }
 
   function playlistEpisodeRemoved(id: string, next: PlaylistEpisode[]) {
-    if (
-      episode?.id !== id ||
-      audio.current?.paused !== false ||
-      audio.current.ended
-    ) {
+    if (episode?.id !== id) {
       playlistChanged(next);
       return false;
     }
