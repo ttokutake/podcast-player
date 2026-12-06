@@ -53,7 +53,6 @@ beforeEach(() => {
   fetchAudio.mockReset();
   cache.put.mockClear();
   vi.stubGlobal("document", { baseURI: `${origin}/` });
-  vi.stubGlobal("location", { hostname: "127.0.0.1" });
   vi.stubGlobal("caches", { open: async () => cache });
   vi.stubGlobal("fetch", fetchAudio);
 });
@@ -133,24 +132,20 @@ describe("audio download and cache integration", () => {
     expect(stored.size).toBe(0);
   });
 
-  it.each(["127.0.0.1", "podcast.example.org"])(
-    "falls back to the same-origin relay at %s",
-    async (hostname) => {
-      vi.stubGlobal("location", { hostname });
-      const feed = "https://podcast.example.org/feed.xml";
-      const episode = { ...one, id: episodeId(feed, "one") };
-      fetchAudio
-        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-        .mockResolvedValueOnce(audioResponse());
-      await manager()([episode]);
-      expect(fetchAudio).toHaveBeenNthCalledWith(
-        2,
-        audioRelayRoute,
-        expect.objectContaining(relayRequest({ feed, url: one.audioUrl })),
-      );
-      expect(statuses.get(episode.id)?.status).toBe("ready");
-    },
-  );
+  it("falls back to the same-origin relay after a blocked fetch", async () => {
+    const feed = "https://podcast.example.org/feed.xml";
+    const episode = { ...one, id: episodeId(feed, "one") };
+    fetchAudio
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(audioResponse());
+    await manager()([episode]);
+    expect(fetchAudio).toHaveBeenNthCalledWith(
+      2,
+      audioRelayRoute,
+      expect.objectContaining(relayRequest({ feed, url: one.audioUrl })),
+    );
+    expect(statuses.get(episode.id)?.status).toBe("ready");
+  });
 
   it("aborts a download removed before the response, without saving or reporting failure", async () => {
     let signal: AbortSignal | null | undefined;

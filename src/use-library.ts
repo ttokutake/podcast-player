@@ -19,12 +19,7 @@ import type { PlaybackState } from "./storage";
 
 export function useLibrary() {
   const [shows, setShows] = useState(readShows);
-  const [playlist, setPlaylist] = useState<PlaylistEpisode[]>(() =>
-    readPlaylist().map((item) => ({
-      ...item,
-      downloadReleased: item.downloadReleased ?? true,
-    })),
-  );
+  const [playlist, setPlaylist] = useState(readPlaylist);
   const [playlistError, setPlaylistError] = useState("");
   const [feedUrl, setFeedUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,11 +27,6 @@ export function useLibrary() {
 
   const lastRefresh = useRef(0);
   const feedOperation = useRef(false);
-
-  function saveShows(next: Show[]) {
-    setShows(next);
-    return writeShows(next);
-  }
 
   async function addShows() {
     if (feedOperation.current) return "";
@@ -107,7 +97,8 @@ export function useLibrary() {
     setFeedError("");
     try {
       const refreshed = await refreshSubscriptions(shows);
-      const stored = saveShows(refreshed.shows);
+      setShows(refreshed.shows);
+      const stored = writeShows(refreshed.shows);
       const errors = refreshed.failed.map(
         (show) =>
           `「${show.title}」を更新できませんでした。前回の一覧を表示しています。`,

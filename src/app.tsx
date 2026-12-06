@@ -3,7 +3,11 @@ import { type Episode, movePlaylistEpisode, type Show } from "./catalog";
 import { requestDownloadPersistence, useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
 import { Icon } from "./icons";
-import { readLibraryView, writeLibraryView } from "./library-storage";
+import {
+  type LibraryView,
+  readLibraryView,
+  writeLibraryView,
+} from "./library-storage";
 import { LibraryViews } from "./library-views";
 import { Player } from "./player";
 import { useLibrary } from "./use-library";
@@ -33,6 +37,11 @@ export function App() {
 
   function notify(message: string) {
     setToast({ message });
+  }
+
+  function selectView(next: LibraryView) {
+    setView(next);
+    setPlayerExpanded(false);
   }
 
   const downloads = useEpisodeDownloads(playlist);
@@ -154,10 +163,7 @@ export function App() {
           type="button"
           className="toolbar-button"
           aria-pressed={view === "shows"}
-          onClick={() => {
-            setView("shows");
-            setPlayerExpanded(false);
-          }}
+          onClick={() => selectView("shows")}
         >
           <Icon name="library" />
           番組
@@ -166,11 +172,7 @@ export function App() {
           type="button"
           className="toolbar-button"
           aria-pressed={view === "latest"}
-          onClick={() => {
-            setPlayerExpanded(false);
-            if (view === "latest") return;
-            setView("latest");
-          }}
+          onClick={() => selectView("latest")}
         >
           <Icon name="inbox" />
           新着
@@ -179,10 +181,7 @@ export function App() {
           type="button"
           className="toolbar-button"
           aria-pressed={view === "playlist"}
-          onClick={() => {
-            setView("playlist");
-            setPlayerExpanded(false);
-          }}
+          onClick={() => selectView("playlist")}
         >
           <Icon name="queue" />
           プレイリスト

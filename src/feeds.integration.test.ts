@@ -32,7 +32,6 @@ describe("feed loading", () => {
         }),
       );
     vi.stubGlobal("fetch", fetch);
-    vi.stubGlobal("location", { hostname: "player.example.com" });
     vi.stubGlobal(
       "DOMParser",
       class {

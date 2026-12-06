@@ -33,10 +33,11 @@ export function usePlayback(
   const [error, setError] = useState("");
   const [audioSource, setAudioSource] = useState<string>();
   const selectedItem = playlist.find((item) => item.id === episode?.id);
-  const selectedDownload =
-    selectedItem && !selectedItem.downloadReleased
-      ? downloads.get(selectedItem.id)
-      : undefined;
+  const selectedDownload = downloadFor(selectedItem);
+
+  function downloadFor(item: PlaylistEpisode | undefined) {
+    if (item && !item.downloadReleased) return downloads.get(item.id);
+  }
 
   useEffect(() => {
     if (!audioSource && selectedDownload?.status === "ready") {
@@ -45,8 +46,7 @@ export function usePlayback(
   }, [audioSource, selectedDownload]);
 
   useEffect(() => {
-    if (audioSource?.startsWith("blob:"))
-      return () => URL.revokeObjectURL(audioSource);
+    if (audioSource) return () => URL.revokeObjectURL(audioSource);
   }, [audioSource]);
 
   function replacePlayback(next: PlaybackState) {
@@ -83,9 +83,9 @@ export function usePlayback(
     if (audio.current && duration > 0)
       remember(audio.current.currentTime, true);
     loadedEpisode.current = null;
-    const queued = playlist.find((entry) => entry.id === item.id);
-    const download =
-      queued && !queued.downloadReleased ? downloads.get(item.id) : undefined;
+    const download = downloadFor(
+      playlist.find((entry) => entry.id === item.id),
+    );
     // Commit the new source within the click so play() can use the user gesture.
     flushSync(() => {
       update({ ...current.current, episodeId: item.id });

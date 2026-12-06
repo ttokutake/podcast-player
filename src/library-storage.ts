@@ -48,27 +48,50 @@ export function writeLastRefresh(value: number) {
   }
 }
 
-export function readShows(): Show[] {
+function readStoredArray(storageKey: string): unknown[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-    if (!Array.isArray(stored)) return [];
-    return stored.filter(
-      (show) =>
-        typeof show?.title === "string" &&
-        typeof show.url === "string" &&
-        webUrl(show.url) === show.url &&
-        Array.isArray(show.episodes) &&
-        show.episodes.every(
-          (episode: Episode) =>
-            typeof episode?.id === "string" &&
-            typeof episode.title === "string" &&
-            Number.isFinite(episode.publishedAt) &&
-            webUrl(episode.audioUrl) === episode.audioUrl,
-        ),
+    const stored: unknown = JSON.parse(
+      localStorage.getItem(storageKey) ?? "[]",
     );
+    return Array.isArray(stored) ? stored : [];
   } catch {
     return [];
   }
+}
+
+function isStoredUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    return webUrl(value) === value;
+  } catch {
+    return false;
+  }
+}
+
+function isStoredEpisode(value: unknown): value is PlaylistEpisode {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<Episode>;
+  return (
+    typeof item.id === "string" &&
+    typeof item.title === "string" &&
+    Number.isFinite(item.publishedAt) &&
+    isStoredUrl(item.audioUrl)
+  );
+}
+
+function isStoredShow(value: unknown): value is Show {
+  if (!value || typeof value !== "object") return false;
+  const show = value as Partial<Show>;
+  return (
+    typeof show.title === "string" &&
+    isStoredUrl(show.url) &&
+    Array.isArray(show.episodes) &&
+    show.episodes.every(isStoredEpisode)
+  );
+}
+
+export function readShows(): Show[] {
+  return readStoredArray(key).filter(isStoredShow);
 }
 
 export function writeShows(shows: Show[]) {
@@ -81,26 +104,12 @@ export function writeShows(shows: Show[]) {
 }
 
 export function readPlaylist(): PlaylistEpisode[] {
-  try {
-    const stored: unknown = JSON.parse(
-      localStorage.getItem(playlistKey) ?? "[]",
-    );
-    if (!Array.isArray(stored)) return [];
-    return stored.filter((item) => {
-      try {
-        return (
-          typeof item?.id === "string" &&
-          typeof item.title === "string" &&
-          Number.isFinite(item.publishedAt) &&
-          webUrl(item.audioUrl) === item.audioUrl
-        );
-      } catch {
-        return false;
-      }
-    });
-  } catch {
-    return [];
-  }
+  return readStoredArray(playlistKey)
+    .filter(isStoredEpisode)
+    .map((item) => ({
+      ...item,
+      downloadReleased: item.downloadReleased ?? true,
+    }));
 }
 
 export function writePlaylist(playlist: PlaylistEpisode[]) {
