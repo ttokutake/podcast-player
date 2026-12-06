@@ -157,6 +157,22 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(slider).toHaveValue("0");
   await forward.click();
   await expect(slider).toHaveValue("10");
+  const [morning, evening] = ["0", "1"].map((guid) =>
+    JSON.stringify([new URL("/test-show.xml", page.url()).href, guid]),
+  );
+  await page.evaluate(
+    ({ morning, evening }) => {
+      localStorage.setItem(
+        "podcast-player:v1",
+        JSON.stringify({
+          episodeId: morning,
+          positions: { [morning]: 10, [evening]: 15 },
+          played: [evening],
+        }),
+      );
+    },
+    { morning, evening },
+  );
   await page.reload();
   await details.click();
   await expect(slider).toHaveValue("10");
@@ -165,21 +181,28 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(volume).toHaveValue("0.4");
   await expect(page.locator(".times span")).toHaveText(["0:00:10", "0:00:24"]);
   await page.locator(".show-summary").click();
-  const morning = JSON.stringify([
-    new URL("/test-show.xml", page.url()).href,
-    "0",
-  ]);
+  await expect(
+    page.getByRole("button", {
+      name: "未再生に戻す: 夕方のエピソード",
+      exact: true,
+    }),
+  ).toBeVisible();
   const readPlayback = () =>
     page.evaluate(() =>
       JSON.parse(localStorage.getItem("podcast-player:v1") ?? "{}"),
     );
-  expect((await readPlayback()).positions[morning]).toBe(10);
+  expect(await readPlayback()).toEqual({
+    episodeId: morning,
+    episodes: {
+      [morning]: { position: 10, played: false },
+      [evening]: { position: 0, played: true },
+    },
+  });
   await page
     .getByRole("button", { name: "再生済み: 朝のエピソード", exact: true })
     .click();
   const playback = await readPlayback();
-  expect(playback.played).toContain(morning);
-  expect(playback.positions[morning]).toBeUndefined();
+  expect(playback.episodes[morning]).toEqual({ position: 0, played: true });
   await page
     .getByRole("button", { name: "未再生に戻す: 朝のエピソード", exact: true })
     .click();
@@ -289,7 +312,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
       audio.currentTime = 12;
     });
     await expect
-      .poll(async () => (await savedPlayback()).positions?.[evening])
+      .poll(async () => (await savedPlayback()).episodes?.[evening]?.position)
       .toBeGreaterThanOrEqual(12);
     await expect(
       page.getByRole("button", { name: "一時停止", exact: true }),
@@ -304,9 +327,9 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     await expect.poll(savedCount).toBe(0);
     const playback = await savedPlayback();
     expect(playback.episodeId).toBe("");
-    expect(playback.positions[evening]).toBeUndefined();
-    expect(playback.positions[morning]).toBeUndefined();
-    expect(playback.played).toEqual([morning]);
+    expect(playback.episodes).toEqual({
+      [morning]: { position: 0, played: true },
+    });
     await page.reload();
     await expect(player).toHaveCount(0);
     await page

@@ -85,10 +85,9 @@ export function removeShowData(
     playlist: playlist.filter(({ id }) => !belongsToShow(id)),
     playback: {
       episodeId: belongsToShow(playback.episodeId) ? "" : playback.episodeId,
-      positions: Object.fromEntries(
-        Object.entries(playback.positions).filter(([id]) => !belongsToShow(id)),
+      episodes: Object.fromEntries(
+        Object.entries(playback.episodes).filter(([id]) => !belongsToShow(id)),
       ),
-      played: playback.played.filter((id) => !belongsToShow(id)),
     },
   };
 }

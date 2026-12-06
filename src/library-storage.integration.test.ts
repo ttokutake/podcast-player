@@ -31,8 +31,7 @@ const previous = {
   playlist: [item],
   playback: {
     episodeId: item.id,
-    positions: { [item.id]: 10 },
-    played: [item.id],
+    episodes: { [item.id]: { position: 0, played: true } },
   },
 };
 

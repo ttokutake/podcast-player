@@ -11,9 +11,9 @@
     "lint": "biome ci .",
     "typecheck": "tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck",
-    "test": "vitest run src",
-    "test:coverage": "vitest run src --coverage",
-    "test:unit": "vitest run src --exclude \"**/*.integration.test.ts\"",
+    "test": "vitest run src server",
+    "test:coverage": "vitest run src server --coverage",
+    "test:unit": "vitest run src server --exclude \"**/*.integration.test.ts\"",
     "test:integration": "vitest run .integration.test.ts",
     "test:e2e": "playwright test"
   },

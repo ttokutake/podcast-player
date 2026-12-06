@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 const url = "http://127.0.0.1:4173";
 
 export default defineConfig({
-  testDir: "./tests",
+  testDir: "./e2e",
   retries: process.env.CI ? 1 : 0,
   failOnFlakyTests: Boolean(process.env.CI),
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
