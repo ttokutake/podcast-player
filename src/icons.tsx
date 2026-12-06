@@ -1,4 +1,10 @@
 type IconName =
+  | "library"
+  | "inbox"
+  | "queue"
+  | "plus"
+  | "refresh"
+  | "chevron"
   | "volume"
   | "play"
   | "pause"
@@ -27,6 +33,14 @@ export function Icon({ name }: { name: IconName }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
+      {name === "library" && <path d="M5 5v14m5-14v14m5-13 4 12" />}
+      {name === "inbox" && (
+        <path d="M4 13 7 5h10l3 8v5H4v-5Zm0 0h5l1 2h4l1-2h5" />
+      )}
+      {name === "queue" && <path d="M4 6h16M4 12h16M4 18h10" />}
+      {name === "plus" && <path d="M12 5v14M5 12h14" />}
+      {name === "refresh" && <path d="M20 7v5h-5m5 0a8 8 0 1 0-2.5 6" />}
+      {name === "chevron" && <path d="m6 15 6-6 6 6" />}
       {name === "volume" && (
         <path d="M3 9v6h4l5 4V5L7 9H3Zm12 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" />
       )}

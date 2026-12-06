@@ -9,9 +9,13 @@ import type { usePlayback } from "./use-playback";
 export function Player({
   player,
   shows,
+  expanded,
+  toggleDetails,
 }: {
   player: ReturnType<typeof usePlayback>;
   shows: Show[];
+  expanded: boolean;
+  toggleDetails: () => void;
 }) {
   const [volume, setVolume] = useState(readVolume);
   const [volumeOpen, setVolumeOpen] = useState(false);
@@ -52,17 +56,11 @@ export function Player({
   const canSeek = Boolean(audioSource) && duration > 0 && !error;
   const canPlay = !error && (playing || selectedDownload?.status === "ready");
   return (
-    <section className="player" aria-label="プレイヤー">
-      <div className="player-heading">
-        <Cover
-          title={activeShow?.title ?? episode.title}
-          url={activeShow?.artworkUrl}
-        />
-        <div>
-          <h2>{episode.title}</h2>
-          {playerDetails && <p>{playerDetails}</p>}
-        </div>
-      </div>
+    <section
+      className="player"
+      aria-label="プレイヤー"
+      data-expanded={expanded || undefined}
+    >
       {/* biome-ignore lint/a11y/useMediaCaption: RSS audio feeds may not provide captions. */}
       <audio
         ref={attachAudio}
@@ -82,60 +80,102 @@ export function Player({
         onEnded={player.endPlayback}
         onError={({ currentTarget }) => player.mediaError(currentTarget)}
       />
-      <input
-        aria-label="再生位置"
-        type="range"
-        min={0}
-        max={duration}
-        step={0.1}
-        value={position}
-        disabled={!canSeek}
-        onChange={(event) => seekTo(event.currentTarget.valueAsNumber)}
-      />
-      <div className="times">
-        <span>{formatTime(position)}</span>
-        <span>{formatTime(duration)}</span>
-      </div>
-      <div className="controls">
-        <button
-          className="skip"
-          type="button"
-          aria-label="10秒戻る"
-          onClick={() => skip(-10)}
+      <div id="player-details" className="player-details" hidden={!expanded}>
+        {expanded && (
+          <Cover
+            title={activeShow?.title ?? episode.title}
+            url={activeShow?.artworkUrl}
+          />
+        )}
+        <input
+          aria-label="再生位置"
+          type="range"
+          min={0}
+          max={duration}
+          step={0.1}
+          value={position}
           disabled={!canSeek}
-        >
-          <Icon name="back" />
-        </button>
-        <button
-          className="play"
-          type="button"
-          aria-label={playing ? "一時停止" : "再生"}
-          onClick={togglePlayback}
-          disabled={!canPlay}
-        >
-          <Icon name={playing ? "pause" : "play"} />
-        </button>
-        <button
-          className="skip"
-          type="button"
-          aria-label="10秒進む"
-          onClick={() => skip(10)}
-          disabled={!canSeek}
-        >
-          <Icon name="forward" />
-        </button>
-        <button
-          className="volume"
-          type="button"
-          aria-label="音量調整"
-          aria-expanded={volumeOpen}
-          aria-controls="player-volume"
-          onClick={() => setVolumeOpen(!volumeOpen)}
-        >
-          <Icon name="volume" />
-        </button>
+          onChange={(event) => seekTo(event.currentTarget.valueAsNumber)}
+        />
+        <div className="times">
+          <span>{formatTime(position)}</span>
+          <span>{formatTime(duration)}</span>
+        </div>
       </div>
-      <div id="player-volume" hidden={!volumeOpen}>
+      <div className="mini-progress" aria-hidden="true">
+        <span
+          style={{
+            inlineSize: duration > 0 ? `${(position / duration) * 100}%` : "0%",
+          }}
+        />
+      </div>
+      <div className="player-bar">
+        <div className="player-heading">
+          {!expanded && (
+            <Cover
+              title={activeShow?.title ?? episode.title}
+              url={activeShow?.artworkUrl}
+            />
+          )}
+          <div className="player-track">
+            <h2>
+              <button
+                className="player-detail-toggle"
+                type="button"
+                aria-expanded={expanded}
+                aria-controls="player-details"
+                onClick={toggleDetails}
+              >
+                <span>{episode.title}</span>
+                <Icon name="chevron" />
+              </button>
+            </h2>
+            {playerDetails && <p>{playerDetails}</p>}
+          </div>
+        </div>
+        <div className="controls">
+          <button
+            className="skip"
+            type="button"
+            aria-label="10秒戻る"
+            onClick={() => skip(-10)}
+            disabled={!canSeek}
+          >
+            <Icon name="back" />
+          </button>
+          <button
+            className="play"
+            type="button"
+            aria-label={playing ? "一時停止" : "再生"}
+            onClick={togglePlayback}
+            disabled={!canPlay}
+          >
+            <Icon name={playing ? "pause" : "play"} />
+          </button>
+          <button
+            className="skip"
+            type="button"
+            hidden={!expanded}
+            aria-label="10秒進む"
+            onClick={() => skip(10)}
+            disabled={!canSeek}
+          >
+            <Icon name="forward" />
+          </button>
+          <button
+            className="volume"
+            type="button"
+            hidden={!expanded}
+            aria-label="音量調整"
+            aria-expanded={volumeOpen}
+            aria-controls="player-volume"
+            onClick={() => setVolumeOpen(!volumeOpen)}
+          >
+            <Icon name="volume" />
+          </button>
+        </div>
+      </div>
+      <div id="player-volume" hidden={!expanded || !volumeOpen}>
         {canAdjustVolume ? (
           <input
             aria-label="音量"
@@ -157,7 +197,7 @@ export function Player({
           </p>
         )}
       </div>
-      {!audioSource && !error && (
+      {!audioSource && !error && expanded && (
         <p className="playback-status" role="status">
           {!selectedItem
             ? "プレイリストに追加すると、音声をダウンロードできます。"

@@ -2,13 +2,19 @@ import { useEffect, useState } from "react";
 import type { Episode, Show } from "./catalog";
 import { useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
+import { Icon } from "./icons";
 import { type LibraryView, LibraryViews } from "./library-views";
 import { Player } from "./player";
 import { useLibrary } from "./use-library";
 import { usePlayback } from "./use-playback";
 
 export function App() {
-  const [view, setView] = useState<LibraryView>("shows");
+  const library = useLibrary();
+  const { busy, playlist, refreshShows, shows } = library;
+  const [view, setView] = useState<LibraryView>(() =>
+    shows.length ? "latest" : "shows",
+  );
+  const [playerExpanded, setPlayerExpanded] = useState(false);
   const [toast, setToast] = useState<{ message: string }>();
   useEffect(() => {
     if (!toast) return;
@@ -20,8 +26,6 @@ export function App() {
     setToast({ message });
   }
 
-  const library = useLibrary();
-  const { busy, playlist, refreshShows, shows } = library;
   const downloads = useEpisodeDownloads(playlist);
   const player = usePlayback(
     shows,
@@ -37,11 +41,12 @@ export function App() {
       return;
     }
     player.playlistChanged(next.playlist);
+    if (player.episode && !next.playback.episodeId) setPlayerExpanded(false);
     player.showRemoved(show.url, next.playback);
     notify("番組を削除しました。");
   }
 
-  function renderEpisode(item: Episode, details: string) {
+  function renderEpisode(item: Episode, details: string, show?: Show) {
     const queued = playlist.find(({ id }) => id === item.id);
     const selected = item.id === player.episode?.id;
     const played = player.played.includes(item.id);
@@ -50,6 +55,8 @@ export function App() {
         key={item.id}
         item={item}
         details={details}
+        artworkUrl={show?.artworkUrl}
+        artworkTitle={show?.title ?? item.title}
         canAdd={view !== "playlist"}
         added={Boolean(queued)}
         download={
@@ -119,14 +126,23 @@ export function App() {
       >
         {toast && <p className="toast">{toast.message}</p>}
       </div>
-      <Player player={player} shows={shows} />
+      <Player
+        player={player}
+        shows={shows}
+        expanded={playerExpanded}
+        toggleDetails={() => setPlayerExpanded((expanded) => !expanded)}
+      />
       <nav aria-label="表示">
         <button
           type="button"
           className="toolbar-button"
           aria-pressed={view === "shows"}
-          onClick={() => setView("shows")}
+          onClick={() => {
+            setView("shows");
+            setPlayerExpanded(false);
+          }}
         >
+          <Icon name="library" />
           番組
         </button>
         <button
@@ -134,19 +150,25 @@ export function App() {
           className="toolbar-button"
           aria-pressed={view === "latest"}
           onClick={() => {
+            setPlayerExpanded(false);
             if (view === "latest") return;
             setView("latest");
             if (!busy) void refreshShows();
           }}
         >
+          <Icon name="inbox" />
           新着
         </button>
         <button
           type="button"
           className="toolbar-button"
           aria-pressed={view === "playlist"}
-          onClick={() => setView("playlist")}
+          onClick={() => {
+            setView("playlist");
+            setPlayerExpanded(false);
+          }}
         >
+          <Icon name="queue" />
           プレイリスト
         </button>
       </nav>

@@ -22,7 +22,7 @@ export function LibraryViews({
   view: LibraryView;
   library: ReturnType<typeof useLibrary>;
   played: string[];
-  renderEpisode: (item: Episode, details: string) => ReactNode;
+  renderEpisode: (item: Episode, details: string, show?: Show) => ReactNode;
   removeShow: (show: Show) => void;
   notify: (message: string) => void;
 }) {
@@ -42,7 +42,13 @@ export function LibraryViews({
     <>
       {view === "shows" ? (
         <section key="shows" aria-label="番組">
-          <FeedForm library={library} notify={notify} />
+          <details className="feed-panel">
+            <summary>
+              <Icon name="plus" />
+              番組を追加
+            </summary>
+            <FeedForm library={library} notify={notify} />
+          </details>
           {feedError && <p role="alert">{feedError}</p>}
           {playlistError && <p role="alert">{playlistError}</p>}
           {shows.map((show) => (
@@ -95,14 +101,15 @@ export function LibraryViews({
               );
             }}
           >
+            <Icon name="refresh" />
             {busy ? "更新中…" : "更新"}
           </button>
           {feedError && <p role="alert">{feedError}</p>}
           {playlistError && <p role="alert">{playlistError}</p>}
           {latest.length ? (
             <ul>
-              {latest.map(({ episode: item, showTitle }) =>
-                renderEpisode(item, episodeDetails(item, showTitle)),
+              {latest.map(({ episode: item, show }) =>
+                renderEpisode(item, episodeDetails(item, show.title), show),
               )}
             </ul>
           ) : (
@@ -125,6 +132,7 @@ export function LibraryViews({
                 return renderEpisode(
                   item,
                   episodeDetails(match?.episode ?? item, match?.show.title),
+                  match?.show,
                 );
               })}
             </ol>
@@ -224,7 +232,7 @@ function FeedForm({
         </ul>
       )}
       <button className="toolbar-button" type="submit" disabled={busy}>
-        {busy ? "処理中…" : "番組を追加"}
+        {busy ? "処理中…" : "登録"}
       </button>
     </form>
   );
@@ -235,7 +243,7 @@ function ShowEpisodes({
   renderEpisode,
 }: {
   show: Show;
-  renderEpisode: (item: Episode, details: string) => ReactNode;
+  renderEpisode: (item: Episode, details: string, show?: Show) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -247,7 +255,7 @@ function ShowEpisodes({
       {open && (
         <ul>
           {show.episodes.map((item) =>
-            renderEpisode(item, episodeDetails(item)),
+            renderEpisode(item, episodeDetails(item), show),
           )}
         </ul>
       )}

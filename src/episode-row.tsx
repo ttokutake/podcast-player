@@ -1,10 +1,16 @@
 import type { Episode } from "./catalog";
-import { type DownloadStatus, downloadLabels } from "./episode-presentation";
+import {
+  Cover,
+  type DownloadStatus,
+  downloadLabels,
+} from "./episode-presentation";
 import { Icon } from "./icons";
 
 type Props = {
   item: Episode;
   details: string;
+  artworkUrl?: string;
+  artworkTitle: string;
   canAdd: boolean;
   added: boolean;
   download?: DownloadStatus;
@@ -19,6 +25,8 @@ type Props = {
 export function EpisodeRow({
   item,
   details,
+  artworkUrl,
+  artworkTitle,
   canAdd,
   added,
   download,
@@ -30,20 +38,23 @@ export function EpisodeRow({
   onTogglePlayed,
 }: Props) {
   return (
-    <li className="episode-row">
+    <li className="episode-row" data-selected={selected || undefined}>
       <button
         className="episode"
         type="button"
         aria-pressed={selected}
         onClick={onSelect}
       >
-        {playing && (
-          <span className="playing-label" aria-hidden="true">
-            再生中
-          </span>
-        )}
-        <strong>{item.title}</strong>
-        {details && <span>{details}</span>}
+        <Cover title={artworkTitle} url={artworkUrl} />
+        <span className="episode-text">
+          {playing && (
+            <span className="playing-label" aria-hidden="true">
+              再生中
+            </span>
+          )}
+          <strong>{item.title}</strong>
+          {details && <span>{details}</span>}
+        </span>
       </button>
       <div className="episode-actions">
         {canAdd ? (

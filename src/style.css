@@ -1,13 +1,13 @@
 :root {
   color-scheme: light;
-  --paper: #f7f5ee;
-  --surface: #fffef9;
+  --paper: #f7f7f2;
+  --surface: #fffefa;
   --ink: #182d24;
   --muted: #496358;
-  --line: #bdcbbf;
+  --line: #d6ddd4;
   --green: #19382e;
   --lime: #d5f394;
-  --gutter: clamp(1rem, 5vw, 2rem);
+  --gutter: clamp(0.75rem, 4vw, 1.75rem);
   font-family: system-ui, sans-serif;
 }
 * {
@@ -37,7 +37,7 @@ nav {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.35rem;
   padding-block: 0.35rem max(0.35rem, env(safe-area-inset-bottom));
-  background: #e8ede3;
+  background: var(--surface);
   border-top: 1px solid var(--line);
 }
 main > section:not(.player) {
@@ -51,7 +51,7 @@ ol {
   list-style: none;
   padding: 0;
   display: grid;
-  gap: 0.5rem;
+  gap: 0;
 }
 button {
   min-block-size: 44px;
@@ -71,6 +71,10 @@ button:disabled {
   font-weight: 650;
 }
 nav .toolbar-button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.15rem;
   padding-inline: 0.25rem;
   font-size: 0.875rem;
   border-color: transparent;
@@ -78,17 +82,46 @@ nav .toolbar-button {
   color: var(--muted);
 }
 nav .toolbar-button[aria-pressed="true"] {
-  color: var(--surface);
-  background: var(--green);
+  color: var(--green);
+  background: #e4ede0;
 }
-.latest > .toolbar-button {
-  inline-size: 6.75rem;
+.icon {
+  display: block;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}
+.icon:where(nav *, .feed-panel summary *, .latest > .toolbar-button *) {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+summary {
+  cursor: pointer;
+  min-block-size: 44px;
+  padding-block: 0.7rem;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+.latest > .toolbar-button,
+.feed-panel :where(summary) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.feed-panel {
+  border-bottom: 1px solid var(--line);
+}
+.feed-panel :where(summary) {
+  padding-inline: 0.5rem;
+  color: var(--green);
+}
+:where(.feed-panel[open] summary) .icon {
+  transform: rotate(45deg);
 }
 .feed-form {
   display: grid;
   gap: 0.5rem;
-  margin-bottom: 1rem;
-  padding: 0.85rem;
+  margin-block-end: 0.65rem;
+  padding: 0.65rem;
   border: 1px solid var(--line);
   border-radius: 0.85rem;
   background: var(--surface);
@@ -120,19 +153,12 @@ nav .toolbar-button[aria-pressed="true"] {
   position: relative;
   border-bottom: 1px solid var(--line);
 }
-summary {
-  cursor: pointer;
-  min-block-size: 44px;
-  padding-block: 0.7rem;
-  overflow-wrap: anywhere;
-  font-weight: 650;
-}
 .show-summary {
   display: grid;
   grid-template-columns: 2.65rem minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.65rem;
-  padding-inline-end: calc(88px + 1rem);
+  gap: 0.55rem;
+  padding-inline-end: calc(88px + 0.75rem);
 }
 .show-summary::after {
   content: "";
@@ -154,7 +180,7 @@ details[open] .show-summary::after {
   inset-block-start: 0.65rem;
   inset-inline-end: 0;
   display: flex;
-  gap: 0.35rem;
+  gap: 0;
 }
 .cover {
   position: relative;
@@ -177,25 +203,26 @@ details[open] .show-summary::after {
   object-fit: cover;
 }
 .episode {
-  width: 100%;
-  min-block-size: 54px;
+  min-inline-size: 0;
+  min-block-size: 60px;
   text-align: start;
   display: grid;
-  gap: 0.35rem;
-  padding: 0.75rem 0.85rem;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  background: var(--surface);
+  grid-template-columns: minmax(0, 2.25rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.25rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.episode[aria-pressed="true"] {
-  background: #e2eddf;
-  border-color: var(--muted);
+.episode-text > * {
+  display: block;
 }
-.episode span {
+:where(.episode-text, .feed-candidates .episode) > span {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.78rem;
 }
 .episode .playing-label {
   color: var(--green);
@@ -207,40 +234,46 @@ details[open] .show-summary::after {
   display: inline-block;
   inline-size: 0.42rem;
   block-size: 0.42rem;
-  border-radius: 50%;
   margin-inline-end: 0.35rem;
   vertical-align: 0.1em;
   background: currentColor;
 }
 .episode-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 3rem;
+  grid-template-columns: minmax(0, 1fr) 88px;
   align-items: start;
-  gap: 0.35rem;
+  border-bottom: 1px solid var(--line);
+}
+.episode-row[data-selected] {
+  background: #e6efe2;
 }
 .episode-actions {
   display: grid;
-  min-inline-size: 0;
-  gap: 0.35rem;
+  grid-template-columns: repeat(2, 44px);
+  padding-block-start: 0.5rem;
 }
 .episode-action {
   display: grid;
   place-items: center;
   min-inline-size: 44px;
   padding: 0.25rem;
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
-  background: var(--surface);
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
   color: var(--green);
 }
 .episode-action[data-played] {
-  background: #e2eddf;
-  border-color: var(--muted);
+  color: var(--muted);
 }
-.icon {
+.feed-candidates .episode-row {
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+}
+.feed-candidates .episode {
   display: block;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+}
+.feed-candidates .episode > * {
+  display: block;
 }
 .episode-action .icon {
   inline-size: 1.25rem;
@@ -277,34 +310,65 @@ details[open] .show-summary::after {
 .player {
   grid-row: 3;
   min-inline-size: 0;
+  max-block-size: min(70dvh, 35rem);
+  overflow: auto;
   background: var(--green);
   color: var(--surface);
-  padding-block: 0.75rem;
-  box-shadow: 0 -0.35rem 1.5rem #182d2424;
+  padding-block: 0.38rem;
 }
-.player h2 {
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 1rem;
-  line-height: 1.3;
-  margin: 0;
+.player-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem;
+}
+.player[data-expanded] .player-bar {
+  grid-template-columns: minmax(0, 1fr);
 }
 .player-heading {
-  display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr);
-  gap: 0.65rem;
+  display: flex;
   align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+.player-heading > .cover {
+  flex: 0 0 2.25rem;
+}
+.player-track {
+  flex: 1;
+  min-inline-size: 0;
+}
+.player h2 {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.2;
 }
 .player-heading p {
-  margin: 0.15rem 0 0;
+  margin: -0.3rem 0 0.12rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #e0eddd;
-  font-size: 0.75rem;
+  font-size: 0.73rem;
+}
+.player-details > .cover {
+  inline-size: min(48%, 24dvh, 11rem);
+  margin: 0.5rem auto 0;
+  font-size: 2rem;
+}
+.mini-progress {
+  block-size: 2px;
+  background: #ffffff38;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.mini-progress > :where(span) {
+  display: block;
+  block-size: 100%;
+  background: var(--lime);
+}
+.player[data-expanded] .mini-progress {
+  display: none;
 }
 input[type="range"] {
   display: block;
@@ -325,17 +389,15 @@ input[type="range"] {
   margin-block: -0.25rem 0.6rem;
 }
 .controls {
-  display: grid;
-  grid-template-columns: minmax(44px, 1fr) minmax(44px, 1.3fr) minmax(44px, 1fr) minmax(
-      44px,
-      1fr
-    );
-  gap: 0.4rem;
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
 }
 .player button {
+  min-inline-size: 44px;
   border: 0;
-  border-radius: 0.55rem;
-  padding: 0.45rem 0.75rem;
+  border-radius: 0.5rem;
+  padding: 0.3rem;
   background: var(--lime);
   color: var(--green);
   font-weight: 650;
@@ -345,10 +407,35 @@ input[type="range"] {
 }
 .player .skip,
 .player .volume {
-  padding-inline: 0.25rem;
   color: var(--surface);
   background: #ffffff1c;
-  font-size: 0.85rem;
+}
+.player .player-detail-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  inline-size: 100%;
+  padding-inline: 0;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+}
+.player-detail-toggle > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-detail-toggle .icon {
+  flex: 0 0 1rem;
+  block-size: 1rem;
+}
+.player[data-expanded] .player-detail-toggle .icon {
+  transform: rotate(180deg);
+}
+.player[data-expanded] .player-detail-toggle > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .playback-status,
 .player .error p {

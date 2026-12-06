@@ -17,10 +17,11 @@ async function openTestShow(page: Page) {
     }),
   );
   await page.goto("/");
+  await page.locator(".feed-panel summary").click();
   await page
     .getByLabel("RSSフィードのURL")
     .fill(new URL("/test-show.xml", page.url()).href);
-  await page.getByRole("button", { name: "番組を追加" }).click();
+  await page.getByRole("button", { name: "登録", exact: true }).click();
   await page
     .locator("summary")
     .getByText("テスト番組", { exact: true })
@@ -34,6 +35,13 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await serveTestAudio(page);
   await openTestShow(page);
   const slider = page.getByRole("slider", { name: "再生位置" });
+  const details = page
+    .getByRole("region", { name: "プレイヤー" })
+    .getByRole("heading")
+    .getByRole("button");
+  await expect(slider).toBeHidden();
+  await details.click();
+  await expect(slider).toBeVisible();
   await expect(
     page.getByRole("button", { name: "再生", exact: true }),
   ).toBeDisabled();
@@ -74,6 +82,11 @@ test("plays audio and restores each episode's position", async ({ page }) => {
         .evaluate((audio) => (audio as HTMLAudioElement).currentTime),
     )
     .toBeGreaterThan(0);
+  await details.click();
+  await expect(slider).toBeHidden();
+  await expect(page.locator("audio")).toHaveJSProperty("paused", false);
+  await expect(player.getByRole("button", { name: "10秒戻る" })).toBeVisible();
+  await details.click();
   await page.getByRole("button", { name: "一時停止" }).click();
   await slider.focus();
   await slider.press("Home");
@@ -88,6 +101,8 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("0.2");
   await page.reload();
+  await page.getByRole("button", { name: "番組", exact: true }).click();
+  await details.click();
   await expect(slider).toHaveValue("0.2");
   await page
     .locator("summary")
@@ -105,6 +120,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await forward.click();
   await expect(slider).toHaveValue("10");
   await page.reload();
+  await details.click();
   await expect(slider).toHaveValue("10");
   await expect(page.locator("audio")).toHaveJSProperty("volume", 0.4);
   await volumeButton.click();
@@ -131,6 +147,10 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     );
   try {
     await openTestShow(page);
+    const playlist = page.getByRole("region", {
+      name: "プレイリスト",
+      exact: true,
+    });
     await page
       .getByRole("button", {
         name: "プレイリストに追加: 朝のエピソード",
@@ -149,7 +169,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     await expect(
       page.getByRole("img", { name: "ダウンロード中", exact: true }),
     ).toHaveCount(2);
-    await page.getByRole("button", { name: /^朝のエピソード/ }).click();
+    await playlist.getByRole("button", { name: /^朝のエピソード/ }).click();
     const play = page.getByRole("button", { name: "再生", exact: true });
     await expect(play).toBeDisabled();
     await expect(page.locator("audio")).not.toHaveAttribute("src");
@@ -173,7 +193,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     ).toHaveCount(2);
     const player = page.getByRole("region", { name: "プレイヤー" });
     const media = player.locator("audio");
-    await page.getByRole("button", { name: /^朝のエピソード/ }).click();
+    await playlist.getByRole("button", { name: /^朝のエピソード/ }).click();
     await expect
       .poll(() =>
         media.evaluate((audio: HTMLAudioElement) => audio.currentTime),
@@ -202,7 +222,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
       .getByRole("button", { name: "プレイリスト", exact: true })
       .click();
     await expect(
-      page.getByRole("button", { name: /^朝のエピソード/ }),
+      playlist.getByRole("button", { name: /^朝のエピソード/ }),
     ).toBeVisible();
     await expect(page.getByRole("img", { name: /ダウンロード/ })).toHaveCount(
       0,
