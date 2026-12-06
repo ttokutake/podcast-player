@@ -263,3 +263,43 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     finishDownload();
   }
 });
+
+test("closes the player when the selected episode is removed while paused", async ({
+  page,
+}) => {
+  await serveTestAudio(page);
+  await openTestShow(page);
+  await page
+    .getByRole("button", {
+      name: "プレイリストに追加: 朝のエピソード",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  const playlist = page.getByRole("region", {
+    name: "プレイリスト",
+    exact: true,
+  });
+  await expect(
+    playlist.getByRole("img", { name: "ダウンロード済み", exact: true }),
+  ).toBeVisible();
+  await playlist.getByRole("button", { name: /^朝のエピソード/ }).click();
+  const player = page.getByRole("region", { name: "プレイヤー" });
+  await player.getByRole("button", { name: "一時停止", exact: true }).click();
+  await expect(
+    player.getByRole("button", { name: "再生", exact: true }),
+  ).toBeVisible();
+  await expect(player.locator("audio")).toHaveJSProperty("paused", true);
+  await playlist
+    .getByRole("button", {
+      name: "プレイリストから削除: 朝のエピソード",
+      exact: true,
+    })
+    .click();
+  await expect(player).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "新着", exact: true }),
+  ).toBeVisible();
+  await expect(player).toHaveCount(0);
+});
