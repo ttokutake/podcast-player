@@ -5,6 +5,7 @@ import {
   feedSourceHeader,
 } from "../src/audio-relay-route";
 import { relayDestination as destination } from "./relay-destination";
+import { feedLimit } from "./relay-limits.ts";
 
 type Environment = {
   AUDIO_RATE_LIMIT: {
@@ -24,7 +25,6 @@ declare class HTMLRewriter {
   transform(response: Response): Response;
 }
 
-const feedLimit = 4 * 1024 * 1024;
 const audioLimit = 512 * 1024 * 1024;
 const requestLimit = 16 * 1024;
 const responseHeaders = {

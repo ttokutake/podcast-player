@@ -11,8 +11,8 @@ import {
 import { feedListsAudio } from "./local-rss.ts";
 import { fetchPublic } from "./local-upstream.ts";
 import { relayDestination } from "./relay-destination.ts";
+import { feedLimit } from "./relay-limits.ts";
 
-const feedLimit = 4 * 1024 * 1024;
 const requestLimit = 16 * 1024;
 const audioLimit = 512 * 1024 * 1024;
 const safeHeaders = {

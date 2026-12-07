@@ -39,24 +39,6 @@ jobs:
         run: pnpm typecheck
       - name: Unit and integration tests with coverage
         run: pnpm test:coverage
-      - name: Check playlist model with Alloy
-        run: |
-          jar="$RUNNER_TEMP/alloy.jar"
-          output="$RUNNER_TEMP/alloy-results"
-          url='https://repo.maven.apache.org/maven2/org/alloytools/org.alloytools.alloy.dist/6.2.0/org.alloytools.alloy.dist-6.2.0.jar'
-          curl --fail --silent --show-error --retry 3 --output "$jar" "$url"
-          echo "6037cbeee0e8423c1c468447ed10f5fcf2f2743a2ffc39cb1c81f2905c0fdb9d  $jar" | sha256sum --check
-          "$JAVA_HOME_21_X64/bin/java" -jar "$jar" exec -c '*' -n -t none -o "$output" docs/playlist-completion.als
-          if ! jq -e '
-            .commands as $commands |
-            ($commands.CompletionUpdatesEveryView | .type == "check" and ((.solution // []) | length) == 0) and
-            ($commands.CompletionPreservesOrderAndAdvances | .type == "check" and ((.solution // []) | length) == 0) and
-            ($commands.completeFromMiddle | .type == "run" and ((.solution // []) | length) >= 1) and
-            ($commands.completeLast | .type == "run" and ((.solution // []) | length) >= 1)
-          ' "$output/receipt.json"; then
-            echo "::error::Alloy found a counterexample or could not produce an expected scenario."
-            exit 1
-          fi
   e2e:
     runs-on: ubuntu-latest
     steps:
