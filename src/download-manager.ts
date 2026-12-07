@@ -1,4 +1,5 @@
 import { audioRelayRoute, relayRequest } from "./audio-relay-route";
+import { createAudioRetention } from "./audio-retention";
 import {
   episodeBelongsToShow,
   type PlaylistEpisode,
@@ -14,29 +15,11 @@ type Job = {
   finished: Promise<void>;
   ready: boolean;
 };
-const retentionKey = "podcast-player:audio-retention:v1";
-const retentionMs = 10 * 60 * 1000;
 
 function cacheKey(id: string) {
   const url = new URL("__playlist-audio", document.baseURI);
   url.searchParams.set("episode", id);
   return url.href;
-}
-
-function readRetention(): Map<string, number> | undefined {
-  try {
-    const data: unknown = JSON.parse(
-      localStorage.getItem(retentionKey) ?? "{}",
-    );
-    if (data && typeof data === "object") {
-      return new Map(
-        Object.entries(data).filter(([, value]) => Number.isFinite(value)),
-      );
-    }
-  } catch {
-    return undefined;
-  }
-  return new Map();
 }
 
 async function fetchAudio(episode: PlaylistEpisode, signal: AbortSignal) {
@@ -91,32 +74,18 @@ export function createDownloadManager(
 ) {
   const jobs = new Map<string, Job>();
   const removals = new Map<string, Promise<void>>();
-  let retained = readRetention() ?? new Map<string, number>();
+  const retention = createAudioRetention();
   let initialSweep = true;
   let desired = new Set<string>();
   let registeredShows: Show[] | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sweep = Promise.resolve();
 
-  function updateRetention(id: string, expiry?: number) {
-    retained = readRetention() ?? retained;
-    if (expiry !== undefined) retained.set(id, expiry);
-    else if (!retained.delete(id)) return;
-    try {
-      localStorage.setItem(
-        retentionKey,
-        JSON.stringify(Object.fromEntries(retained)),
-      );
-    } catch {
-      // The current page can still reuse the file.
-    }
-  }
-
   function scheduleSweep() {
     clearTimeout(timer);
     const now = Date.now();
     let next = Infinity;
-    for (const [id, expiry] of retained) {
+    for (const [id, expiry] of retention.read()) {
       if (!desired.has(id) && expiry > now) next = Math.min(next, expiry);
     }
     if (Number.isFinite(next))
@@ -137,15 +106,14 @@ export function createDownloadManager(
         for (const key of await cache.keys()) {
           const id = new URL(key.url).searchParams.get("episode");
           if (id === null || desired.has(id)) continue;
-          retained = readRetention() ?? retained;
-          const expiry = retained.get(id);
+          const expiry = retention.read().get(id);
           if (
             hasShow(id) &&
             (expiry === undefined ? !includeOrphans : expiry > Date.now())
           )
             continue;
           await cache.delete(key);
-          if (!desired.has(id)) updateRetention(id);
+          if (!desired.has(id)) retention.forget(id);
         }
       } catch {
         // Cache access can be unavailable. Retry when the playlist changes.
@@ -165,15 +133,14 @@ export function createDownloadManager(
       if (desired.has(id)) continue;
       job.controller.abort();
       jobs.delete(id);
-      if (job.ready && hasShow(id))
-        updateRetention(id, Date.now() + retentionMs);
+      if (job.ready && hasShow(id)) retention.retain(id);
       // Wait for an unfinished cache write before discarding its file.
       const removal = job.finished.then(async () => {
         try {
           const cache = await caches.open(cacheName);
           if (!job.ready || !hasShow(id)) {
             await cache.delete(cacheKey(id));
-            updateRetention(id);
+            retention.forget(id);
           }
         } catch {
           // The next startup sweep can retry the deletion.
@@ -208,13 +175,12 @@ export function createDownloadManager(
           await ready;
           await removal;
           controller.signal.throwIfAborted();
-          retained = readRetention() ?? retained;
-          const expiry = retained.get(id);
+          const expiry = retention.read().get(id);
           if (expiry !== undefined && expiry <= Date.now()) {
             const cache = await caches.open(cacheName);
             await cache.delete(cacheKey(id));
           }
-          updateRetention(id);
+          retention.forget(id);
           const blob = await getAudio(episode, controller.signal);
           job.ready = !controller.signal.aborted;
           storeResult({ status: "ready", blob });
@@ -225,6 +191,6 @@ export function createDownloadManager(
       jobs.set(id, job);
       changes.push(job.finished);
     }
-    await Promise.all(changes);
+    await Promise.all([ready, ...changes]);
   };
 }

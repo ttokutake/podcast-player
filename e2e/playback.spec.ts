@@ -201,6 +201,65 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(slider).toHaveValue("0");
 });
 
+test("supports device media actions and saves position when leaving the page", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const handlers = new Map<string, MediaSessionActionHandler>();
+    Object.defineProperty(navigator, "mediaSession", {
+      value: {
+        setActionHandler(
+          action: string,
+          handler: MediaSessionActionHandler | null,
+        ) {
+          if (handler) handlers.set(action, handler);
+          else handlers.delete(action);
+        },
+      },
+    });
+    window.addEventListener("test:media-action", (event) => {
+      const action = (event as CustomEvent<MediaSessionAction>).detail;
+      handlers.get(action)?.({ action });
+    });
+  });
+  await serveTestAudio(page);
+  await openTestShow(page);
+  await page
+    .getByRole("button", {
+      name: "プレイリストに追加: 朝のエピソード",
+      exact: true,
+    })
+    .click();
+  const player = page.getByRole("region", { name: "プレイヤー" });
+  const media = player.locator("audio");
+  const play = player.getByRole("button", { name: "再生", exact: true });
+  await expect(play).toBeEnabled();
+  await play.click();
+
+  const sendMediaAction = (action: MediaSessionAction) =>
+    page.evaluate(
+      (detail) =>
+        window.dispatchEvent(new CustomEvent("test:media-action", { detail })),
+      action,
+    );
+  await sendMediaAction("pause");
+  await expect(media).toHaveJSProperty("paused", true);
+  await sendMediaAction("play");
+  await expect(media).toHaveJSProperty("paused", false);
+  expect(
+    await page.evaluate(() => navigator.mediaSession.metadata?.title),
+  ).toBe("朝のエピソード");
+
+  const pageHidePosition = await media.evaluate((element) => {
+    const audio = element as HTMLAudioElement;
+    audio.currentTime = 9.25;
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    const state = JSON.parse(localStorage.getItem("podcast-player:v1") ?? "{}");
+    return state.episodes?.[state.episodeId]?.position;
+  });
+  expect(pageHidePosition).toBeCloseTo(9.25, 1);
+});
+
 test("retains playlist audio on completion and removal, and reuses it offline", async ({
   page,
 }) => {

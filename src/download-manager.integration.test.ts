@@ -3,6 +3,7 @@ import { audioRelayRoute, relayRequest } from "./audio-relay-route";
 import { episodeId, type PlaylistEpisode } from "./catalog";
 import { createDownloadManager, type Download } from "./download-manager";
 
+const retentionKey = "podcast-player:audio-retention:v1";
 const origin = "http://127.0.0.1:4173";
 const one: PlaylistEpisode = {
   id: "one",
@@ -139,6 +140,80 @@ describe("audio download and cache integration", () => {
     expect(stored.has(key(two.id))).toBe(true);
     await reopened([one, two]);
     expect(fetchAudio).toHaveBeenCalledTimes(3);
+  });
+
+  it("clears only the re-added episode's persisted expiry", async () => {
+    vi.useFakeTimers();
+    fetchAudio.mockImplementation(async () => audioResponse());
+    const sync = manager();
+    await sync([one, two]);
+    await sync([]);
+    const deadlines = JSON.parse(localStorage.getItem(retentionKey) ?? "{}");
+    expect(deadlines).toEqual({
+      [one.id]: Date.now() + 600_000,
+      [two.id]: Date.now() + 600_000,
+    });
+    await manager()([one]);
+    expect(JSON.parse(localStorage.getItem(retentionKey) ?? "{}")).toEqual({
+      [two.id]: deadlines[two.id],
+    });
+    expect(fetchAudio).toHaveBeenCalledTimes(2);
+  });
+
+  it("prunes expired retained audio at startup without a previous timer", async () => {
+    stored.set(key(one.id), audioResponse());
+    stored.set(key(two.id), audioResponse());
+    localStorage.setItem(
+      retentionKey,
+      JSON.stringify({
+        [one.id]: Date.now() - 1,
+        [two.id]: Date.now() + 600_000,
+      }),
+    );
+    vi.useFakeTimers();
+    await manager()([]);
+    expect([...stored.keys()]).toEqual([key(two.id)]);
+    expect(
+      JSON.parse(localStorage.getItem(retentionKey) ?? "{}"),
+    ).not.toHaveProperty(one.id);
+    expect(fetchAudio).not.toHaveBeenCalled();
+  });
+
+  it("deletes retained audio immediately when its show is removed", async () => {
+    vi.useFakeTimers();
+    const url = "https://podcast.example.org/feed.xml";
+    const episode = { ...one, id: episodeId(url, one.id) };
+    const show = { url, title: "Show", episodes: [episode] };
+    fetchAudio.mockResolvedValueOnce(audioResponse());
+    const sync = manager();
+    await sync([episode], [show]);
+    await sync([], [show]);
+    expect(stored.has(key(episode.id))).toBe(true);
+    await sync([], []);
+    expect(stored.has(key(episode.id))).toBe(false);
+    expect(JSON.parse(localStorage.getItem(retentionKey) ?? "{}")).toEqual({});
+  });
+
+  it("retains and reuses audio when storage reads work but deadline writes fail", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("localStorage", {
+      getItem: () => "{}",
+      setItem: () => {
+        throw new Error("Quota exceeded");
+      },
+    });
+    fetchAudio.mockResolvedValueOnce(audioResponse());
+    const sync = manager();
+    await sync([one]);
+    await sync([]);
+    await vi.advanceTimersByTimeAsync(599_999);
+    expect(stored.has(key(one.id))).toBe(true);
+    await sync([one]);
+    expect(statuses.get(one.id)?.status).toBe("ready");
+    expect(fetchAudio).toHaveBeenCalledOnce();
+    await sync([]);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(stored.has(key(one.id))).toBe(false);
   });
 
   it("blocks network downloads on cellular but can read an existing file", async () => {
