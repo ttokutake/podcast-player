@@ -201,7 +201,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(slider).toHaveValue("0");
 });
 
-test("saves playlist audio and removes the files on completion or removal", async ({
+test("retains playlist audio on completion and removal, and reuses it offline", async ({
   page,
 }) => {
   await serveTestAudio(page);
@@ -282,7 +282,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
         media.evaluate((audio: HTMLAudioElement) => audio.currentTime),
       )
       .toBeGreaterThan(0);
-    await expect.poll(savedCount).toBe(1);
+    await expect.poll(savedCount).toBe(2);
     await expect(
       playlist.getByRole("button", { name: /^朝のエピソード/ }),
     ).toHaveCount(0);
@@ -314,7 +314,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
       })
       .click();
     await expect(player).toHaveCount(0);
-    await expect.poll(savedCount).toBe(0);
+    await expect.poll(savedCount).toBe(2);
     const playback = await savedPlayback();
     expect(playback.episodeId).toBe("");
     expect(playback.episodes).toEqual({
@@ -329,7 +329,7 @@ test("saves playlist audio and removes the files on completion or removal", asyn
     await expect(page.getByRole("img", { name: /ダウンロード/ })).toHaveCount(
       0,
     );
-    await expect.poll(savedCount).toBe(0);
+    await expect.poll(savedCount).toBe(2);
     await page.getByRole("button", { name: "新着", exact: true }).click();
     const latest = page.getByRole("region", { name: "新着エピソード" });
     await expect(latest.locator("li strong")).toHaveText(["夕方のエピソード"]);
@@ -341,9 +341,47 @@ test("saves playlist audio and removes the files on completion or removal", asyn
         exact: true,
       }),
     ).toHaveAttribute("data-played", "true");
+    await page
+      .getByRole("button", {
+        name: "プレイリストに追加: 朝のエピソード",
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("button", { name: "プレイリスト", exact: true })
+      .click();
+    await expect(
+      page.getByRole("img", { name: "ダウンロード済み", exact: true }),
+    ).toHaveCount(1);
   } finally {
     finishDownload();
   }
+});
+
+test("blocks playlist additions on a reported cellular connection", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", {
+      value: Object.assign(new EventTarget(), { type: "cellular" }),
+    });
+  });
+  await openTestShow(page);
+  await page
+    .getByRole("button", {
+      name: "プレイリストに追加: 朝のエピソード",
+      exact: true,
+    })
+    .click();
+  await expect(page.getByRole("status", { name: "操作結果" })).toHaveText(
+    "WiFiに接続してください",
+  );
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "プレイリスト", exact: true })
+      .locator(".episode-row"),
+  ).toHaveCount(0);
 });
 
 test("closes the player when the selected episode is removed while paused", async ({

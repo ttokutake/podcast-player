@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   type Episode,
@@ -240,6 +240,26 @@ export function usePlayback(
     setPosition(start);
   }
 
+  const saveCurrentPosition = useEffectEvent(() => {
+    const media = audio.current;
+    if (media && !media.paused && media.readyState > 0) {
+      remember(media.currentTime, true);
+    }
+  });
+
+  useEffect(() => {
+    function saveWhenHidden() {
+      if (document.visibilityState === "hidden") saveCurrentPosition();
+    }
+    const saveOnPageHide = () => saveCurrentPosition();
+    document.addEventListener("visibilitychange", saveWhenHidden);
+    window.addEventListener("pagehide", saveOnPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", saveWhenHidden);
+      window.removeEventListener("pagehide", saveOnPageHide);
+    };
+  }, []);
+
   function pause(media: HTMLAudioElement) {
     setPlaying(false);
     if (media.readyState > 0) remember(media.currentTime, true);
@@ -300,6 +320,7 @@ export function usePlayback(
     playlistReordered,
     showRemoved,
     togglePlayback,
+    startCurrentPlayback,
     seekTo,
     skip,
     loadMetadata,

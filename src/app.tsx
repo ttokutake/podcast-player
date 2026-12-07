@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { type Episode, movePlaylistEpisode, type Show } from "./catalog";
+import { isCellularConnection } from "./download-network";
 import { requestDownloadPersistence, useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
 import { Icon } from "./icons";
@@ -42,7 +43,7 @@ export function App() {
     setPlayerExpanded(false);
   }
 
-  const downloads = useEpisodeDownloads(playlist);
+  const downloads = useEpisodeDownloads(playlist, shows);
   const player = usePlayback(shows, playlist, downloads, library.savePlaylist);
 
   function removeShow(show: Show) {
@@ -91,6 +92,10 @@ export function App() {
             : undefined
         }
         onPlaylistChange={() => {
+          if (view !== "playlist" && isCellularConnection()) {
+            notify("WiFiに接続してください");
+            return;
+          }
           const next =
             view === "playlist"
               ? playlist.filter(({ id }) => id !== item.id)
@@ -112,7 +117,7 @@ export function App() {
             }
             notify(
               saved
-                ? "プレイリストに追加しました。ダウンロードを開始します。"
+                ? "プレイリストに追加しました。"
                 : "プレイリストへの追加を保存できませんでした。",
             );
           }

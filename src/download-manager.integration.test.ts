@@ -55,8 +55,16 @@ beforeEach(() => {
   vi.stubGlobal("document", { baseURI: `${origin}/` });
   vi.stubGlobal("caches", { open: async () => cache });
   vi.stubGlobal("fetch", fetchAudio);
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("audio download and cache integration", () => {
   it("saves a full response and reopens it without the network", async () => {
@@ -104,17 +112,66 @@ describe("audio download and cache integration", () => {
     },
   );
 
-  it("removes completed and deleted entries while retaining another show's file", async () => {
+  it("reuses retained audio, then fetches again after its ten-minute expiry", async () => {
+    vi.useFakeTimers();
+    let retention: string | null = null;
+    vi.stubGlobal("localStorage", {
+      getItem: () => retention,
+      setItem: (_key: string, value: string) => {
+        retention = value;
+      },
+    });
     fetchAudio.mockImplementation(async () => audioResponse());
     const sync = manager();
     await sync([one, two]);
     await sync([{ ...one, downloadReleased: true }, two]);
-    expect([...stored.keys()]).toEqual([key(two.id)]);
+    expect(stored.has(key(one.id))).toBe(true);
     expect(statuses.has(one.id)).toBe(false);
-    await sync([{ ...one, downloadReleased: true }]);
-    expect(stored.size).toBe(0);
-    await manager()([{ ...one, downloadReleased: true }]);
+    await vi.advanceTimersByTimeAsync(9 * 60 * 1000);
+    const reopened = manager();
+    await reopened([one, two]);
     expect(fetchAudio).toHaveBeenCalledTimes(2);
+    await reopened([two]);
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+    expect(stored.has(key(one.id))).toBe(true);
+    await vi.advanceTimersByTimeAsync(9 * 60 * 1000);
+    expect(stored.has(key(one.id))).toBe(false);
+    expect(stored.has(key(two.id))).toBe(true);
+    await reopened([one, two]);
+    expect(fetchAudio).toHaveBeenCalledTimes(3);
+  });
+
+  it("blocks network downloads on cellular but can read an existing file", async () => {
+    vi.stubGlobal("navigator", {
+      connection: Object.assign(new EventTarget(), { type: "cellular" }),
+    });
+    stored.set(key(one.id), audioResponse());
+    await manager()([one, two]);
+    expect(statuses.get(one.id)?.status).toBe("ready");
+    expect(statuses.get(two.id)?.status).toBe("failed");
+    expect(fetchAudio).not.toHaveBeenCalled();
+  });
+
+  it("cancels a network transfer when switching to cellular", async () => {
+    const connection = Object.assign(new EventTarget(), { type: "wifi" });
+    vi.stubGlobal("navigator", { connection });
+    fetchAudio.mockImplementationOnce(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => reject(options.signal?.reason),
+            { once: true },
+          );
+        }),
+    );
+    const downloading = manager()([one]);
+    await vi.waitFor(() => expect(fetchAudio).toHaveBeenCalledOnce());
+    connection.type = "cellular";
+    connection.dispatchEvent(new Event("change"));
+    await downloading;
+    expect(statuses.get(one.id)?.status).toBe("failed");
+    expect(stored.size).toBe(0);
   });
 
   it("prunes orphaned files and keeps entries still on the playlist", async () => {

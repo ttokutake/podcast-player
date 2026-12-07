@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import type { PlaylistEpisode } from "./catalog";
+import type { PlaylistEpisode, Show } from "./catalog";
 import { createDownloadManager, type Download } from "./download-manager";
 
-export function useEpisodeDownloads(playlist: PlaylistEpisode[]) {
+export function useEpisodeDownloads(
+  playlist: PlaylistEpisode[],
+  shows: Show[],
+) {
   const [downloads, setDownloads] = useState(new Map<string, Download>());
   const [sync] = useState(() =>
     createDownloadManager((id, download) => {
@@ -17,8 +20,8 @@ export function useEpisodeDownloads(playlist: PlaylistEpisode[]) {
   );
 
   useEffect(() => {
-    void sync(playlist);
-  }, [playlist, sync]);
+    void sync(playlist, shows);
+  }, [playlist, shows, sync]);
   return downloads;
 }
 

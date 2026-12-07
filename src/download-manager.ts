@@ -1,10 +1,21 @@
 import { audioRelayRoute, relayRequest } from "./audio-relay-route";
-import type { PlaylistEpisode } from "./catalog";
+import {
+  episodeBelongsToShow,
+  type PlaylistEpisode,
+  type Show,
+} from "./catalog";
+import { withDownloadConnection } from "./download-network";
 
 const cacheName = "podcast-player:audio:v1";
 
 export type Download = { status: "ready"; blob: Blob } | { status: "failed" };
-type Job = { controller: AbortController; finished: Promise<void> };
+type Job = {
+  controller: AbortController;
+  finished: Promise<void>;
+  ready: boolean;
+};
+const retentionKey = "podcast-player:audio-retention:v1";
+const retentionMs = 10 * 60 * 1000;
 
 function cacheKey(id: string) {
   const url = new URL("__playlist-audio", document.baseURI);
@@ -12,17 +23,20 @@ function cacheKey(id: string) {
   return url.href;
 }
 
-async function removeOrphans(episodes: PlaylistEpisode[]) {
+function readRetention(): Map<string, number> | undefined {
   try {
-    const kept = new Set(episodes.map(({ id }) => cacheKey(id)));
-    const cache = await caches.open(cacheName);
-    const keys = await cache.keys();
-    await Promise.all(
-      keys.filter((key) => !kept.has(key.url)).map((key) => cache.delete(key)),
+    const data: unknown = JSON.parse(
+      localStorage.getItem(retentionKey) ?? "{}",
     );
+    if (data && typeof data === "object") {
+      return new Map(
+        Object.entries(data).filter(([, value]) => Number.isFinite(value)),
+      );
+    }
   } catch {
-    // Download attempts report storage errors for their individual episodes.
+    return undefined;
   }
+  return new Map();
 }
 
 async function fetchAudio(episode: PlaylistEpisode, signal: AbortSignal) {
@@ -57,10 +71,15 @@ async function getAudio(episode: PlaylistEpisode, signal: AbortSignal) {
   const key = cacheKey(episode.id);
   let response = await cache.match(key);
   if (!response) {
-    const source = await fetchAudio(episode, signal);
-    if (source.status !== 200)
-      throw new Error("A full audio response was unavailable.");
-    await cache.put(key, source);
+    await withDownloadConnection(signal, async (downloadSignal) => {
+      const source = await fetchAudio(episode, downloadSignal);
+      if (source.status !== 200) {
+        await source.body?.cancel();
+        throw new Error("A full audio response was unavailable.");
+      }
+      downloadSignal.throwIfAborted();
+      await cache.put(key, source);
+    });
     response = await cache.match(key);
   }
   if (!response) throw new Error("The saved audio was unavailable.");
@@ -72,24 +91,90 @@ export function createDownloadManager(
 ) {
   const jobs = new Map<string, Job>();
   const removals = new Map<string, Promise<void>>();
-  let sweep: Promise<void> | undefined;
+  let retained = readRetention() ?? new Map<string, number>();
+  let initialSweep = true;
+  let desired = new Set<string>();
+  let registeredShows: Show[] | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let sweep = Promise.resolve();
 
-  return async function sync(playlist: PlaylistEpisode[]) {
+  function updateRetention(id: string, expiry?: number) {
+    retained = readRetention() ?? retained;
+    if (expiry !== undefined) retained.set(id, expiry);
+    else if (!retained.delete(id)) return;
+    try {
+      localStorage.setItem(
+        retentionKey,
+        JSON.stringify(Object.fromEntries(retained)),
+      );
+    } catch {
+      // The current page can still reuse the file.
+    }
+  }
+
+  function scheduleSweep() {
+    clearTimeout(timer);
+    const now = Date.now();
+    let next = Infinity;
+    for (const [id, expiry] of retained) {
+      if (!desired.has(id) && expiry > now) next = Math.min(next, expiry);
+    }
+    if (Number.isFinite(next))
+      timer = setTimeout(() => void prune(), next - now);
+  }
+
+  function hasShow(id: string) {
+    return (
+      !registeredShows ||
+      registeredShows.some(({ url }) => episodeBelongsToShow(id, url))
+    );
+  }
+
+  function prune(includeOrphans = false) {
+    sweep = sweep.then(async () => {
+      try {
+        const cache = await caches.open(cacheName);
+        for (const key of await cache.keys()) {
+          const id = new URL(key.url).searchParams.get("episode");
+          if (id === null || desired.has(id)) continue;
+          retained = readRetention() ?? retained;
+          const expiry = retained.get(id);
+          if (
+            hasShow(id) &&
+            (expiry === undefined ? !includeOrphans : expiry > Date.now())
+          )
+            continue;
+          await cache.delete(key);
+          if (!desired.has(id)) updateRetention(id);
+        }
+      } catch {
+        // Cache access can be unavailable. Retry when the playlist changes.
+      }
+      scheduleSweep();
+    });
+    return sweep;
+  }
+
+  return async function sync(playlist: PlaylistEpisode[], shows?: Show[]) {
     const pending = playlist.filter((episode) => !episode.downloadReleased);
-    const desired = new Set(pending.map(({ id }) => id));
-    sweep ??= removeOrphans(pending);
-    const ready = sweep;
+    desired = new Set(pending.map(({ id }) => id));
+    registeredShows = shows;
     const changes: Promise<void>[] = [];
 
     for (const [id, job] of jobs) {
       if (desired.has(id)) continue;
       job.controller.abort();
       jobs.delete(id);
-      // A write already in progress must finish before deleting its cache entry.
+      if (job.ready && hasShow(id))
+        updateRetention(id, Date.now() + retentionMs);
+      // Wait for an unfinished cache write before discarding its file.
       const removal = job.finished.then(async () => {
         try {
           const cache = await caches.open(cacheName);
-          await cache.delete(cacheKey(id));
+          if (!job.ready || !hasShow(id)) {
+            await cache.delete(cacheKey(id));
+            updateRetention(id);
+          }
         } catch {
           // The next startup sweep can retry the deletion.
         } finally {
@@ -100,6 +185,8 @@ export function createDownloadManager(
       removals.set(id, removal);
       changes.push(removal);
     }
+    const ready = prune(initialSweep);
+    initialSweep = false;
 
     for (const episode of pending) {
       const { id } = episode;
@@ -111,19 +198,32 @@ export function createDownloadManager(
           onChange(id, result);
         }
       };
-      const finished = (async () => {
+      const job: Job = {
+        controller,
+        finished: Promise.resolve(),
+        ready: false,
+      };
+      job.finished = (async () => {
         try {
           await ready;
           await removal;
           controller.signal.throwIfAborted();
+          retained = readRetention() ?? retained;
+          const expiry = retained.get(id);
+          if (expiry !== undefined && expiry <= Date.now()) {
+            const cache = await caches.open(cacheName);
+            await cache.delete(cacheKey(id));
+          }
+          updateRetention(id);
           const blob = await getAudio(episode, controller.signal);
+          job.ready = !controller.signal.aborted;
           storeResult({ status: "ready", blob });
         } catch {
           storeResult({ status: "failed" });
         }
       })();
-      jobs.set(id, { controller, finished });
-      changes.push(finished);
+      jobs.set(id, job);
+      changes.push(job.finished);
     }
     await Promise.all(changes);
   };
