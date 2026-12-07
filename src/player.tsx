@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { findEpisode, type Show } from "./catalog";
 import { Cover, downloadLabels, episodeDetails } from "./episode-presentation";
 import { Icon } from "./icons";
@@ -47,8 +47,48 @@ export function Player({
     },
     [audio, canAdjustVolume, volume],
   );
+  const match = episode && findEpisode(shows, episode.id);
+  const title = episode?.title;
+  const showTitle = match ? match.show.title : undefined;
+  const playFromDevice = useEffectEvent(
+    () => void player.startCurrentPlayback(),
+  );
+  const pauseFromDevice = useEffectEvent(() => audio.current?.pause());
+  const skipFromDevice = useEffectEvent((seconds: number) => skip(seconds));
+
+  useEffect(() => {
+    const session = navigator.mediaSession;
+    if (!session || !title || !audioSource) return;
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ["play", () => playFromDevice()],
+      ["pause", () => pauseFromDevice()],
+      ["seekbackward", ({ seekOffset }) => skipFromDevice(-(seekOffset ?? 10))],
+      ["seekforward", ({ seekOffset }) => skipFromDevice(seekOffset ?? 10)],
+    ];
+    if (typeof MediaMetadata !== "undefined")
+      session.metadata = new MediaMetadata({ title, artist: showTitle });
+    const registered: MediaSessionAction[] = [];
+    for (const [action, handler] of handlers) {
+      try {
+        session.setActionHandler(action, handler);
+        registered.push(action);
+      } catch {
+        // Some browsers expose only a subset of media actions.
+      }
+    }
+    return () => {
+      for (const action of registered) session.setActionHandler(action, null);
+      session.metadata = null;
+      session.playbackState = "none";
+    };
+  }, [title, showTitle, audioSource]);
+
+  useEffect(() => {
+    if (navigator.mediaSession && audioSource)
+      navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+  }, [playing, audioSource]);
+
   if (!episode) return null;
-  const match = findEpisode(shows, episode.id);
   const activeShow = match?.show;
   const playerDetails = episodeDetails(
     match?.episode ?? episode,
