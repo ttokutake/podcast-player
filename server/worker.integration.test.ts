@@ -87,6 +87,29 @@ describe("public audio relay", () => {
   });
 
   it.each([
+    [5, 200],
+    [9, 502],
+  ])("bounds RSS used to authorize audio (%i MiB)", async (size, status) => {
+    stubRssRewriter([{ url: audio }]);
+    const upstream = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(`<rss/>${" ".repeat(size * 1024 * 1024)}`),
+      )
+      .mockResolvedValueOnce(
+        new Response("audio bytes", {
+          headers: { "content-type": "audio/mpeg" },
+        }),
+      );
+    vi.stubGlobal("fetch", upstream);
+
+    const response = await worker.fetch(request(), environment());
+    expect(response.status).toBe(status);
+    expect(upstream).toHaveBeenCalledTimes(status === 200 ? 2 : 1);
+    await response.body?.cancel();
+  });
+
+  it.each([
     [{ "content-type": "text/html" }, 502],
     [{ "content-type": "audio/mpeg", "content-length": "536870913" }, 413],
   ] as const)(

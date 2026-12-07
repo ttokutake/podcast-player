@@ -118,6 +118,24 @@ describe("local podcast relay", () => {
     expect(upstream.mock.calls.map(([url]) => url.href)).toEqual([feed, track]);
   });
 
+  it("streams listed audio from an RSS feed larger than 4 MiB", async () => {
+    const xml = feedBody(relativeEnclosure) + " ".repeat(5 * 1024 * 1024);
+    upstream
+      .mockResolvedValueOnce(
+        publicResponse(redirectedFeed, xml, {
+          "content-length": String(Buffer.byteLength(xml)),
+        }),
+      )
+      .mockResolvedValueOnce(
+        publicResponse(track, sampleBytes, {
+          "content-type": "audio/mpeg",
+        }),
+      );
+    const response = await audioRequest();
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(sampleBytes);
+  });
+
   it.each([
     feedBody("other.mp3"),
     feedBody(track.replaceAll("&", "&amp;"), "video/mp4"),
