@@ -127,28 +127,6 @@ export function Player({
         }}
         onError={({ currentTarget }) => player.mediaError(currentTarget)}
       />
-      <div id="player-details" className="player-details" hidden={!expanded}>
-        {expanded && (
-          <Cover
-            title={activeShow?.title ?? episode.title}
-            url={activeShow?.artworkUrl}
-          />
-        )}
-        <input
-          aria-label="再生位置"
-          type="range"
-          min={0}
-          max={duration}
-          step={0.1}
-          value={position}
-          disabled={!canSeek}
-          onChange={(event) => seekTo(event.currentTarget.valueAsNumber)}
-        />
-        <div className="times">
-          <span>{formatTime(position)}</span>
-          <span>{formatTime(duration)}</span>
-        </div>
-      </div>
       <div className="mini-progress" aria-hidden="true">
         <span
           style={{
@@ -178,6 +156,28 @@ export function Player({
               </button>
             </h2>
             {playerDetails && <p>{playerDetails}</p>}
+          </div>
+        </div>
+        <div id="player-details" className="player-details" hidden={!expanded}>
+          {expanded && (
+            <Cover
+              title={activeShow?.title ?? episode.title}
+              url={activeShow?.artworkUrl}
+            />
+          )}
+          <input
+            aria-label="再生位置"
+            type="range"
+            min={0}
+            max={duration}
+            step={0.1}
+            value={position}
+            disabled={!canSeek}
+            onChange={(event) => seekTo(event.currentTarget.valueAsNumber)}
+          />
+          <div className="times">
+            <span>{formatTime(position)}</span>
+            <span>{formatTime(duration)}</span>
           </div>
         </div>
         <div className="controls">
