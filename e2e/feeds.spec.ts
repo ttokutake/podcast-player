@@ -573,6 +573,27 @@ test.describe("mobile layout", () => {
     await summary.click();
     await expect(rows).toHaveCount(0);
     expect(await measurements()).toEqual(collapsed);
+
+    await summary.click();
+    await rows
+      .first()
+      .getByRole("button", { name: /^長いタイトル/ })
+      .click();
+    const player = page.getByRole("region", { name: "プレイヤー" });
+    const toggle = player.getByRole("heading").getByRole("button");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const [title, chevron, cover] = await Promise.all([
+      toggle.boundingBox(),
+      toggle.locator("svg").boundingBox(),
+      player.locator(".player-details > .cover").boundingBox(),
+    ]);
+    if (!title || !chevron || !cover)
+      throw new Error("Missing player elements");
+    expect(title.y + title.height).toBeLessThan(cover.y);
+    expect(chevron.y + chevron.height).toBeLessThan(cover.y);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 });
 
