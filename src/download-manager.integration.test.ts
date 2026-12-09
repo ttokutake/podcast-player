@@ -113,7 +113,7 @@ describe("audio download and cache integration", () => {
     },
   );
 
-  it("reuses retained audio, then fetches again after its ten-minute expiry", async () => {
+  it("reuses retained audio, then fetches again after its one-hour expiry", async () => {
     vi.useFakeTimers();
     let retention: string | null = null;
     vi.stubGlobal("localStorage", {
@@ -128,14 +128,14 @@ describe("audio download and cache integration", () => {
     await sync([{ ...one, downloadReleased: true }, two]);
     expect(stored.has(key(one.id))).toBe(true);
     expect(statuses.has(one.id)).toBe(false);
-    await vi.advanceTimersByTimeAsync(9 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(59 * 60 * 1000);
     const reopened = manager();
     await reopened([one, two]);
     expect(fetchAudio).toHaveBeenCalledTimes(2);
     await reopened([two]);
     await vi.advanceTimersByTimeAsync(60 * 1000);
     expect(stored.has(key(one.id))).toBe(true);
-    await vi.advanceTimersByTimeAsync(9 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(59 * 60 * 1000);
     expect(stored.has(key(one.id))).toBe(false);
     expect(stored.has(key(two.id))).toBe(true);
     await reopened([one, two]);
@@ -150,8 +150,8 @@ describe("audio download and cache integration", () => {
     await sync([]);
     const deadlines = JSON.parse(localStorage.getItem(retentionKey) ?? "{}");
     expect(deadlines).toEqual({
-      [one.id]: Date.now() + 600_000,
-      [two.id]: Date.now() + 600_000,
+      [one.id]: Date.now() + 3_600_000,
+      [two.id]: Date.now() + 3_600_000,
     });
     await manager()([one]);
     expect(JSON.parse(localStorage.getItem(retentionKey) ?? "{}")).toEqual({
@@ -167,7 +167,7 @@ describe("audio download and cache integration", () => {
       retentionKey,
       JSON.stringify({
         [one.id]: Date.now() - 1,
-        [two.id]: Date.now() + 600_000,
+        [two.id]: Date.now() + 3_600_000,
       }),
     );
     vi.useFakeTimers();
@@ -206,13 +206,13 @@ describe("audio download and cache integration", () => {
     const sync = manager();
     await sync([one]);
     await sync([]);
-    await vi.advanceTimersByTimeAsync(599_999);
+    await vi.advanceTimersByTimeAsync(3_599_999);
     expect(stored.has(key(one.id))).toBe(true);
     await sync([one]);
     expect(statuses.get(one.id)?.status).toBe("ready");
     expect(fetchAudio).toHaveBeenCalledOnce();
     await sync([]);
-    await vi.advanceTimersByTimeAsync(600_000);
+    await vi.advanceTimersByTimeAsync(3_600_000);
     expect(stored.has(key(one.id))).toBe(false);
   });
 

@@ -1,5 +1,5 @@
 const storageKey = "podcast-player:audio-retention:v1";
-const retentionMs = 10 * 60 * 1000;
+const retentionMs = 60 * 60 * 1000;
 
 export function createAudioRetention() {
   let saved = new Map<string, number>();
