@@ -566,11 +566,20 @@ input[type="range"] {
   background: transparent;
   text-align: start;
 }
-.player-detail-toggle > span {
+.player-title {
+  flex: 1;
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.player-title-text {
+  display: inline-block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-title-text {
+    display: inline;
+  }
 }
 .player-detail-toggle .icon {
   position: absolute;
@@ -587,8 +596,12 @@ input[type="range"] {
   transform: rotate(180deg);
 }
 .player[data-expanded] .player-detail-toggle > span {
+  overflow: visible;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.player[data-expanded] .player-title-text {
+  display: inline;
 }
 .playback-status,
 .player .error p {

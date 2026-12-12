@@ -606,8 +606,16 @@ test.describe("mobile layout", () => {
       .click();
     const player = page.getByRole("region", { name: "プレイヤー" });
     const toggle = player.getByRole("heading").getByRole("button");
+    const titleText = toggle.locator(".player-title-text");
+    const titleAnimations = () =>
+      titleText.evaluate((element) => element.getAnimations().length);
+    await expect.poll(titleAnimations).toBe(1);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(titleAnimations).toBe(0);
+    expect(
+      await titleText.evaluate((element) => element.getClientRects().length),
+    ).toBeGreaterThan(1);
     const [title, chevron, cover] = await Promise.all([
       toggle.boundingBox(),
       toggle.locator("svg").boundingBox(),
@@ -619,6 +627,18 @@ test.describe("mobile layout", () => {
     expect(chevron.y + chevron.height).toBeLessThan(cover.y);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(titleAnimations).toBe(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(titleAnimations).toBe(0);
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await rows
+      .nth(1)
+      .getByRole("button", { name: /^長いタイトル/ })
+      .click();
+    await expect(titleText).toHaveText("長いタイトルのある番組 23");
+    expect(await titleAnimations()).toBe(0);
   });
 });
 
