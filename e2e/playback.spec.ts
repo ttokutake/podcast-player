@@ -126,18 +126,33 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(player.getByRole("button", { name: "10秒戻る" })).toBeVisible();
   await details.click();
   await page.getByRole("button", { name: "一時停止" }).click();
+  const audio = page.locator("audio");
+  await expect(audio).toHaveJSProperty("paused", true);
+  async function expectSeekPosition(seconds: number) {
+    await expect
+      .poll(() =>
+        audio.evaluate((media: HTMLAudioElement) =>
+          media.seeking ? -1 : media.currentTime,
+        ),
+      )
+      .toBeCloseTo(seconds, 3);
+    await expect(slider).toHaveValue(String(seconds));
+  }
   await slider.focus();
   await slider.press("Home");
+  await expectSeekPosition(0);
   await slider.press("ArrowRight");
-  await expect(slider).toHaveValue("0.1");
+  await expectSeekPosition(0.1);
   await page
     .getByRole("button", { name: "夕方のエピソード", exact: true })
     .click();
   await expect(slider).toBeEnabled();
+  await expectSeekPosition(0);
   await slider.focus();
   await slider.press("ArrowRight");
+  await expectSeekPosition(0.1);
   await slider.press("ArrowRight");
-  await expect(slider).toHaveValue("0.2");
+  await expectSeekPosition(0.2);
   await page.reload();
   await page.getByRole("button", { name: "番組", exact: true }).click();
   await details.click();
