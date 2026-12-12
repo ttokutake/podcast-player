@@ -240,21 +240,22 @@ details[open] .show-summary::before {
   color: var(--danger);
 }
 
-.latest-refresh {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-block-size: 1.4rem;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 650;
+.latest-view > :is(ul, p) {
+  margin-block-start: 0;
+}
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
 }
 .refresh-indicator {
-  flex: none;
-  inline-size: 0.85rem;
-  block-size: 0.85rem;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
   border: 2px solid var(--line);
-  border-top-color: var(--green);
+  border-top-color: currentColor;
   border-radius: 50%;
 }
 @media (prefers-reduced-motion: no-preference) {

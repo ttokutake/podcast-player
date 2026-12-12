@@ -21,7 +21,7 @@ type PendingRemoval =
 
 export function App() {
   const library = useLibrary();
-  const { playlist, refreshShows, shows } = library;
+  const { playlist, refreshing, refreshShows, shows } = library;
   const [view, setView] = useState(() => readLibraryView() ?? "shows");
   const [playerExpanded, setPlayerExpanded] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval>();
@@ -185,6 +185,9 @@ export function App() {
         toggleDetails={() => setPlayerExpanded((expanded) => !expanded)}
         closeDetails={() => setPlayerExpanded(false)}
       />
+      <div className="visually-hidden" role="status" aria-label="RSSの更新">
+        {refreshing && "エピソードを取得中…"}
+      </div>
       <nav aria-label="表示">
         <button
           type="button"
@@ -192,7 +195,11 @@ export function App() {
           aria-pressed={view === "shows"}
           onClick={() => selectView("shows")}
         >
-          <Icon name="library" />
+          {refreshing && view === "shows" ? (
+            <span className="refresh-indicator" aria-hidden="true" />
+          ) : (
+            <Icon name="library" />
+          )}
           番組
         </button>
         <button
@@ -201,7 +208,11 @@ export function App() {
           aria-pressed={view === "latest"}
           onClick={() => selectView("latest")}
         >
-          <Icon name="inbox" />
+          {refreshing && view === "latest" ? (
+            <span className="refresh-indicator" aria-hidden="true" />
+          ) : (
+            <Icon name="inbox" />
+          )}
           新着
         </button>
         <button

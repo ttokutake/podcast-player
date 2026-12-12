@@ -65,19 +65,19 @@ export function LibraryViews({
             </div>
           ))}
           {shows.length === 0 && (
-            <p>RSSフィードのURLを入力して番組を追加してください。</p>
+            <p>
+              {refreshing
+                ? "エピソードを取得中…"
+                : "RSSフィードのURLを入力して番組を追加してください。"}
+            </p>
           )}
         </section>
       ) : view === "latest" ? (
-        <section key="latest" aria-label="新着エピソード">
-          <div className="latest-refresh" role="status">
-            {refreshing && (
-              <>
-                <span className="refresh-indicator" aria-hidden="true" />
-                更新中…
-              </>
-            )}
-          </div>
+        <section
+          className="latest-view"
+          key="latest"
+          aria-label="新着エピソード"
+        >
           {feedError && <p role="alert">{feedError}</p>}
           {playlistError && <p role="alert">{playlistError}</p>}
           {latest.length ? (
@@ -88,9 +88,11 @@ export function LibraryViews({
             </ul>
           ) : (
             <p>
-              {shows.length
-                ? "未再生の新着エピソードはありません。"
-                : "番組を追加すると新着エピソードが表示されます。"}
+              {refreshing
+                ? "エピソードを取得中…"
+                : shows.length
+                  ? "未再生の新着エピソードはありません。"
+                  : "番組を追加すると新着エピソードが表示されます。"}
             </p>
           )}
         </section>

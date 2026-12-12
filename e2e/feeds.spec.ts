@@ -656,20 +656,39 @@ test("shares the hourly refresh between shows and latest across reloads", async 
   const showsTab = nav.getByRole("button", { name: "番組", exact: true });
   const latestTab = nav.getByRole("button", { name: "新着", exact: true });
   const latest = page.getByRole("region", { name: "新着エピソード" });
-  const loading = latest.getByRole("status");
+  const loading = page.getByRole("status", { name: "RSSの更新" });
   await showsTab.click();
   await latestTab.click();
   await expect(loading).toBeEmpty();
+  await expect(latestTab.locator(".refresh-indicator")).toHaveCount(0);
+  const firstRow = latest.locator("li").first();
+  const topGap = () =>
+    latest.evaluate((section) => {
+      const row = section.querySelector("li");
+      return row
+        ? row.getBoundingClientRect().top - section.getBoundingClientRect().top
+        : Infinity;
+    });
+  const idleGap = await topGap();
+  expect(idleGap).toBeLessThanOrEqual(24);
   expect(requests).toBe(2);
   await page.clock.setFixedTime(lastRefresh + 60 * 60 * 1000);
   await showsTab.click();
   await expect.poll(() => requests).toBe(3);
+  await expect(showsTab.locator(".refresh-indicator")).toBeVisible();
+  await expect(latestTab.locator(".refresh-indicator")).toHaveCount(0);
   await latestTab.click();
-  await expect(loading).toHaveText("更新中…");
-  await expect(latest.locator("li")).toHaveText(/更新確認 1/);
+  await expect(loading).toHaveText("エピソードを取得中…");
+  await expect(showsTab.locator(".refresh-indicator")).toHaveCount(0);
+  await expect(latestTab.locator(".refresh-indicator")).toBeVisible();
+  await expect(latest.getByText("エピソードを取得中…")).toHaveCount(0);
+  await expect(firstRow).toHaveText(/更新確認 1/);
+  expect(await topGap()).toBe(idleGap);
   finishRefresh();
   await expect(loading).toBeEmpty();
-  await expect(latest.locator("li")).toHaveText(/更新確認 2/);
+  await expect(latestTab.locator(".refresh-indicator")).toHaveCount(0);
+  await expect(firstRow).toHaveText(/更新確認 2/);
+  expect(await topGap()).toBe(idleGap);
   await expect
     .poll(async () => Number(await readRefresh()))
     .toBe(lastRefresh + 60 * 60 * 1000);
@@ -716,9 +735,9 @@ test("keeps cached episodes during refresh and never restores a deleted show", a
   const latestTab = nav.getByRole("button", { name: "新着", exact: true });
   const showsTab = nav.getByRole("button", { name: "番組", exact: true });
   const latest = page.getByRole("region", { name: "新着エピソード" });
-  const loading = latest.getByRole("status");
+  const loading = page.getByRole("status", { name: "RSSの更新" });
   await latestTab.click();
-  await expect(loading).toHaveText("更新中…");
+  await expect(loading).toHaveText("エピソードを取得中…");
   await expect(latest.locator("li")).toHaveCount(2);
 
   await showsTab.click();
@@ -729,7 +748,7 @@ test("keeps cached episodes during refresh and never restores a deleted show", a
     .getByRole("button", { name: "削除", exact: true })
     .click();
   await latestTab.click();
-  await expect(loading).toBeVisible();
+  await expect(latestTab.locator(".refresh-indicator")).toBeVisible();
   await expect(latest.locator("li")).toHaveCount(1);
 
   finishRefresh();
