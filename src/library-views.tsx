@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import {
   type Episode,
   findEpisode,
@@ -56,26 +56,12 @@ export function LibraryViews({
           {shows.map((show) => (
             <div className="show-card" key={show.url}>
               <ShowEpisodes show={show} renderEpisode={renderEpisode} />
-              <div className="show-actions">
-                <button
-                  className="episode-action"
-                  type="button"
-                  aria-label={`RSSフィードのURLをコピー: ${show.title}`}
-                  title="RSSフィードのURLをコピー"
-                  onClick={() => void copyFeedUrl(show.url)}
-                >
-                  <Icon name="copy" />
-                </button>
-                <button
-                  className="episode-action"
-                  type="button"
-                  aria-label={`番組を削除: ${show.title}`}
-                  disabled={busy && !refreshing}
-                  onClick={() => removeShow(show)}
-                >
-                  <Icon name="trash" />
-                </button>
-              </div>
+              <ShowActions
+                show={show}
+                canRemove={!busy || refreshing}
+                copyFeedUrl={copyFeedUrl}
+                removeShow={removeShow}
+              />
             </div>
           ))}
           {shows.length === 0 && (
@@ -84,8 +70,13 @@ export function LibraryViews({
         </section>
       ) : view === "latest" ? (
         <section key="latest" aria-label="新着エピソード">
-          <div role="status">
-            {refreshing && <p>新着エピソードを更新しています…</p>}
+          <div className="latest-refresh" role="status">
+            {refreshing && (
+              <>
+                <span className="refresh-indicator" aria-hidden="true" />
+                更新中…
+              </>
+            )}
           </div>
           {feedError && <p role="alert">{feedError}</p>}
           {playlistError && <p role="alert">{playlistError}</p>}
@@ -96,13 +87,11 @@ export function LibraryViews({
               )}
             </ul>
           ) : (
-            !refreshing && (
-              <p>
-                {shows.length
-                  ? "未再生の新着エピソードはありません。"
-                  : "番組を追加すると新着エピソードが表示されます。"}
-              </p>
-            )
+            <p>
+              {shows.length
+                ? "未再生の新着エピソードはありません。"
+                : "番組を追加すると新着エピソードが表示されます。"}
+            </p>
           )}
         </section>
       ) : (
@@ -124,6 +113,67 @@ export function LibraryViews({
           )}
         </section>
       )}
+    </>
+  );
+}
+
+function ShowActions({
+  show,
+  canRemove,
+  copyFeedUrl,
+  removeShow,
+}: {
+  show: Show;
+  canRemove: boolean;
+  copyFeedUrl: (url: string) => Promise<void>;
+  removeShow: (show: Show) => void;
+}) {
+  const actionsId = useId();
+  const actions = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function closeActions() {
+    actions.current?.hidePopover();
+    trigger.current?.focus();
+  }
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        className="show-actions-trigger episode-action"
+        type="button"
+        popoverTarget={actionsId}
+        aria-label={`番組の操作: ${show.title}`}
+      >
+        <Icon name="more" />
+      </button>
+      <div id={actionsId} ref={actions} className="show-actions" popover="auto">
+        <button
+          type="button"
+          aria-label={`RSSフィードのURLをコピー: ${show.title}`}
+          onClick={() => {
+            closeActions();
+            void copyFeedUrl(show.url);
+          }}
+        >
+          <Icon name="copy" />
+          RSS URLをコピー
+        </button>
+        <button
+          type="button"
+          className="danger-action"
+          aria-label={`番組を削除: ${show.title}`}
+          disabled={!canRemove}
+          onClick={() => {
+            closeActions();
+            removeShow(show);
+          }}
+        >
+          <Icon name="trash" />
+          番組を削除
+        </button>
+      </div>
     </>
   );
 }
@@ -186,7 +236,7 @@ function ShowEpisodes({
         <span>{show.title}</span>
       </summary>
       {open && (
-        <>
+        <div className="show-episodes">
           <ul>
             {visibleEpisodes.map((item) =>
               renderEpisode(item, episodeDetails(item), show),
@@ -201,7 +251,7 @@ function ShowEpisodes({
               すべて表示
             </button>
           )}
-        </>
+        </div>
       )}
     </details>
   );

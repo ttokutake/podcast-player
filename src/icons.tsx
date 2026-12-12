@@ -12,6 +12,7 @@ type IconName =
   | "forward"
   | "check"
   | "undo"
+  | "more"
   | "copy"
   | "trash"
   | "playlist-add"
@@ -76,6 +77,9 @@ export function Icon({ name }: { name: IconName }) {
       )}
       {name === "check" && <path d="m5 12 4.5 4.5L19 7" />}
       {name === "undo" && <path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2" />}
+      {name === "more" && (
+        <path d="M5 12h.01m7 0h.01m7 0h.01" strokeWidth="3" />
+      )}
       {name === "copy" && (
         <>
           <rect x="8" y="8" width="12" height="12" rx="2" />

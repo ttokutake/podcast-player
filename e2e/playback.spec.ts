@@ -366,12 +366,15 @@ test("retains playlist audio on completion and removal, and reuses it offline", 
     await expect(
       page.getByRole("button", { name: "一時停止", exact: true }),
     ).toBeVisible();
-    page.once("dialog", (dialog) => dialog.accept());
     await page
       .getByRole("button", {
         name: "プレイリストから削除: 夕方のエピソード",
         exact: true,
       })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "削除", exact: true })
       .click();
     await expect(player).toHaveCount(0);
     await expect.poll(savedCount).toBe(2);
@@ -474,15 +477,16 @@ test("closes the player when the selected episode is removed while paused", asyn
     name: "プレイリストから削除: 朝のエピソード",
     exact: true,
   });
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toBe("削除して良いですか？");
-    await dialog.dismiss();
+  const confirmation = page.getByRole("dialog", {
+    name: "削除して良いですか？",
   });
   await remove.click();
-  await expect(remove).toBeVisible();
+  await expect(confirmation).toContainText("朝のエピソード");
+  await confirmation.getByRole("button", { name: "キャンセル" }).click();
+  await expect(remove).toBeFocused();
   await expect(player.locator("audio")).toHaveJSProperty("paused", true);
-  page.once("dialog", (dialog) => dialog.accept());
   await remove.click();
+  await confirmation.getByRole("button", { name: "削除", exact: true }).click();
   await expect(player).toHaveCount(0);
   await page.reload();
   await expect(
