@@ -109,8 +109,17 @@ export function useLibrary() {
     writeLastRefresh(now);
     try {
       const refreshed = await refreshSubscriptions(subscriptions);
-      const subscribed = new Set(currentShows.current.map(({ url }) => url));
-      const next = refreshed.shows.filter(({ url }) => subscribed.has(url));
+      // Another tab may change the shared library while the requests are pending.
+      const storedShows = readShows(currentShows.current);
+      const requested = new Map(subscriptions.map((show) => [show.url, show]));
+      const results = new Map(refreshed.shows.map((show) => [show.url, show]));
+      const subscribed = new Set(storedShows.map(({ url }) => url));
+      const next = storedShows.map((show) => {
+        const original = requested.get(show.url);
+        return original && JSON.stringify(original) === JSON.stringify(show)
+          ? (results.get(show.url) ?? show)
+          : show;
+      });
       updateShows(next);
       const stored = writeShows(next);
       const errors = refreshed.failed

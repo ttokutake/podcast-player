@@ -11,16 +11,12 @@ import {
 import { feedListsAudio } from "./local-rss.ts";
 import { fetchPublic } from "./local-upstream.ts";
 import { relayDestination } from "./relay-destination.ts";
-import { feedLimit } from "./relay-limits.ts";
-
-const requestLimit = 16 * 1024;
-const audioLimit = 512 * 1024 * 1024;
-const safeHeaders = {
-  "cache-control": "no-store",
-  "content-security-policy": "sandbox; default-src 'none'",
-  "cross-origin-resource-policy": "same-origin",
-  "x-content-type-options": "nosniff",
-};
+import {
+  audioLimit,
+  feedLimit,
+  relayResponseHeaders,
+  requestLimit,
+} from "./relay-policy.ts";
 
 async function readBody(message: IncomingMessage, limit: number) {
   const chunks: Buffer[] = [];
@@ -72,11 +68,11 @@ async function streamAudio(
       !uncompressed(media) ||
       (!type?.startsWith("audio/") && type !== "application/octet-stream")
     ) {
-      response.writeHead(502, safeHeaders).end();
+      response.writeHead(502, relayResponseHeaders).end();
       return;
     }
     if (Number(length) > audioLimit) {
-      response.writeHead(413, safeHeaders).end();
+      response.writeHead(413, relayResponseHeaders).end();
       return;
     }
 
@@ -99,7 +95,7 @@ async function streamAudio(
           ? "audio/mp4"
           : undefined;
     response.writeHead(200, {
-      ...safeHeaders,
+      ...relayResponseHeaders,
       "content-type":
         (type === "application/octet-stream" && inferredType) || type,
       ...(length && { "content-length": length }),
@@ -125,22 +121,22 @@ async function relay(
     request.headers[audioRelayHeader] !== "1" ||
     (site && site !== "same-origin")
   ) {
-    response.writeHead(403, safeHeaders).end();
+    response.writeHead(403, relayResponseHeaders).end();
     return;
   }
   if (request.method !== "POST") {
-    response.writeHead(405, { ...safeHeaders, allow: "POST" }).end();
+    response.writeHead(405, { ...relayResponseHeaders, allow: "POST" }).end();
     return;
   }
   if (
     request.headers["content-type"] !== "application/json" ||
     request.headers["content-encoding"]
   ) {
-    response.writeHead(415, safeHeaders).end();
+    response.writeHead(415, relayResponseHeaders).end();
     return;
   }
   if (Number(request.headers["content-length"]) > requestLimit) {
-    response.writeHead(413, safeHeaders).end();
+    response.writeHead(413, relayResponseHeaders).end();
     return;
   }
 
@@ -167,7 +163,7 @@ async function relay(
       audio = relayDestination(input.url, ownHost);
     }
   } catch {
-    response.writeHead(400, safeHeaders).end();
+    response.writeHead(400, relayResponseHeaders).end();
     return;
   }
 
@@ -184,7 +180,7 @@ async function relay(
     if (!audio) {
       response
         .writeHead(200, {
-          ...safeHeaders,
+          ...relayResponseHeaders,
           "content-type": "application/octet-stream",
           [feedSourceHeader]: url.href,
         })
@@ -193,7 +189,7 @@ async function relay(
     }
 
     if (!feedListsAudio(body.toString("utf8"), url, audio, ownHost)) {
-      response.writeHead(422, safeHeaders).end();
+      response.writeHead(422, relayResponseHeaders).end();
       return;
     }
     await streamAudio(
@@ -205,7 +201,7 @@ async function relay(
   } catch {
     if (response.destroyed) return;
     if (response.headersSent) response.destroy();
-    else response.writeHead(502, safeHeaders).end();
+    else response.writeHead(502, relayResponseHeaders).end();
   }
 }
 
