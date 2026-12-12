@@ -113,21 +113,26 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(volume).toBeHidden();
   await page.getByRole("button", { name: "再生", exact: true }).click();
   await expect(toast).toBeEmpty();
-  await expect
-    .poll(() =>
-      page
-        .locator("audio")
-        .evaluate((audio) => (audio as HTMLAudioElement).currentTime),
-    )
-    .toBeGreaterThan(0);
+  const audio = page.locator("audio");
+  const readAudioPosition = () =>
+    audio.evaluate((media: HTMLAudioElement) => media.currentTime);
+  await expect.poll(readAudioPosition).toBeGreaterThan(0.2);
   await details.click();
   await expect(slider).toBeHidden();
   await expect(page.locator("audio")).toHaveJSProperty("paused", false);
   await expect(player.getByRole("button", { name: "10秒戻る" })).toBeVisible();
   await details.click();
-  await page.getByRole("button", { name: "一時停止" }).click();
-  const audio = page.locator("audio");
-  await expect(audio).toHaveJSProperty("paused", true);
+  async function pauseAndResetPosition() {
+    await player.getByRole("button", { name: "一時停止", exact: true }).click();
+    await expect(audio).toHaveJSProperty("paused", true);
+    await expect(
+      player.getByRole("button", { name: "再生", exact: true }),
+    ).toBeVisible();
+    // Home emits no input event if the range is already rounded to zero.
+    await expect(slider).not.toHaveValue("0");
+    await slider.press("Home");
+    await expectSeekPosition(0);
+  }
   async function expectSeekPosition(seconds: number) {
     await expect
       .poll(() =>
@@ -138,9 +143,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
       .toBeCloseTo(seconds, 3);
     await expect(slider).toHaveValue(String(seconds));
   }
-  await slider.focus();
-  await slider.press("Home");
-  await expectSeekPosition(0);
+  await pauseAndResetPosition();
   await slider.press("ArrowRight");
   await expectSeekPosition(0.1);
   await page
@@ -149,14 +152,8 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expect(slider).toBeEnabled();
   // Metadata can enable the slider before Chromium decodes the new audio.
   await player.getByRole("button", { name: "再生", exact: true }).click();
-  await expect
-    .poll(() => audio.evaluate((media: HTMLAudioElement) => media.currentTime))
-    .toBeGreaterThan(0.2);
-  await player.getByRole("button", { name: "一時停止", exact: true }).click();
-  await expect(audio).toHaveJSProperty("paused", true);
-  await slider.focus();
-  await slider.press("Home");
-  await expectSeekPosition(0);
+  await expect.poll(readAudioPosition).toBeGreaterThan(0.2);
+  await pauseAndResetPosition();
   await slider.press("ArrowRight");
   await expectSeekPosition(0.1);
   await slider.press("ArrowRight");
