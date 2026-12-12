@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { findEpisode, type Show } from "./catalog";
 import { Cover, downloadLabels, episodeDetails } from "./episode-presentation";
 import { Icon } from "./icons";
@@ -6,6 +6,78 @@ import { formatTime } from "./playback-rules";
 import { readVolume, writeVolume } from "./storage";
 import { useMediaSession } from "./use-media-session";
 import type { usePlayback } from "./use-playback";
+
+const titleScrollSpeed = 30;
+const titleScrollPause = 1500;
+
+function PlayerTitle({
+  title,
+  expanded,
+}: {
+  title: string;
+  expanded: boolean;
+}) {
+  const viewport = useRef<HTMLSpanElement>(null);
+  const track = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const frame = viewport.current;
+    const text = track.current;
+    if (expanded || !frame || !text) return;
+
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let animation: Animation | undefined;
+    let previousDistance = 0;
+
+    function measure() {
+      if (!frame || !text) return;
+      const distance = motion.matches
+        ? 0
+        : Math.max(
+            0,
+            text.getBoundingClientRect().width -
+              frame.getBoundingClientRect().width,
+          );
+      if (distance === previousDistance) return;
+      previousDistance = distance;
+      animation?.cancel();
+      if (!distance) return;
+
+      const duration =
+        (distance / titleScrollSpeed) * 1000 + 2 * titleScrollPause;
+      const pause = titleScrollPause / duration;
+      const end = `translateX(-${distance}px)`;
+      animation = text.animate(
+        [
+          { transform: "translateX(0)", offset: 0 },
+          { transform: "translateX(0)", offset: pause },
+          { transform: end, offset: 1 - pause },
+          { transform: end, offset: 1 },
+        ],
+        { duration, iterations: Infinity },
+      );
+    }
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    observer.observe(text);
+    motion.addEventListener("change", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener("change", measure);
+      animation?.cancel();
+    };
+  }, [expanded]);
+
+  return (
+    <span className="player-title" ref={viewport}>
+      <span className="player-title-text" ref={track}>
+        {title}
+      </span>
+    </span>
+  );
+}
 
 export function Player({
   player,
@@ -124,7 +196,11 @@ export function Player({
                 aria-controls="player-details"
                 onClick={toggleDetails}
               >
-                <span>{episode.title}</span>
+                <PlayerTitle
+                  key={episode.id}
+                  title={episode.title}
+                  expanded={expanded}
+                />
                 <Icon name="chevron" />
               </button>
             </h2>
