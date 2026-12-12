@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { type Episode, movePlaylistEpisode, type Show } from "./catalog";
+import { DeleteDialog } from "./delete-dialog";
 import { isCellularConnection } from "./download-network";
 import { requestDownloadPersistence, useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
@@ -14,11 +15,16 @@ import { Player } from "./player";
 import { useLibrary } from "./use-library";
 import { usePlayback } from "./use-playback";
 
+type PendingRemoval =
+  | { kind: "show"; show: Show }
+  | { kind: "episode"; episode: Episode };
+
 export function App() {
   const library = useLibrary();
   const { playlist, refreshShows, shows } = library;
   const [view, setView] = useState(() => readLibraryView() ?? "shows");
   const [playerExpanded, setPlayerExpanded] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval>();
   const [toast, setToast] = useState<{ message: string }>();
   useEffect(() => {
     if (!toast) return;
@@ -47,7 +53,6 @@ export function App() {
   const player = usePlayback(shows, playlist, downloads, library.savePlaylist);
 
   function removeShow(show: Show) {
-    if (!window.confirm("削除して良いですか？")) return;
     const next = library.removeShow(show, player.getSavedPlayback());
     if (!next) {
       notify("番組の削除をブラウザに保存できませんでした。");
@@ -57,6 +62,25 @@ export function App() {
     if (player.episode && !next.playback.episodeId) setPlayerExpanded(false);
     player.showRemoved(show.url, next.playback);
     notify("番組を削除しました。");
+  }
+
+  function confirmRemoval(removal: PendingRemoval) {
+    if (removal.kind === "show") {
+      removeShow(removal.show);
+      return;
+    }
+    const { id } = removal.episode;
+    const next = playlist.filter((item) => item.id !== id);
+    if (next.length === playlist.length) return;
+    const saved = library.savePlaylist(next);
+    if (saved && player.playlistEpisodeRemoved(id, next)) {
+      setPlayerExpanded(false);
+    }
+    notify(
+      saved
+        ? "プレイリストから削除しました。"
+        : "プレイリストからの削除を保存できませんでした。",
+    );
   }
 
   function moveEpisode(id: string, targetId: string) {
@@ -93,37 +117,25 @@ export function App() {
             : undefined
         }
         onPlaylistChange={() => {
-          if (view === "playlist" && !window.confirm("削除して良いですか？"))
+          if (view === "playlist") {
+            setPendingRemoval({ kind: "episode", episode: item });
             return;
-          if (view !== "playlist" && isCellularConnection()) {
+          }
+          if (isCellularConnection()) {
             notify("WiFiに接続してください");
             return;
           }
-          const next =
-            view === "playlist"
-              ? playlist.filter(({ id }) => id !== item.id)
-              : [...playlist, { ...item, downloadReleased: false }];
+          const next = [...playlist, { ...item, downloadReleased: false }];
           const saved = library.savePlaylist(next);
-          if (view === "playlist") {
-            if (saved && player.playlistEpisodeRemoved(item.id, next)) {
-              setPlayerExpanded(false);
-            }
-            notify(
-              saved
-                ? "プレイリストから削除しました。"
-                : "プレイリストからの削除を保存できませんでした。",
-            );
-          } else {
-            if (saved) {
-              player.playlistChanged(next);
-              requestDownloadPersistence();
-            }
-            notify(
-              saved
-                ? "プレイリストに追加しました。"
-                : "プレイリストへの追加を保存できませんでした。",
-            );
+          if (saved) {
+            player.playlistChanged(next);
+            requestDownloadPersistence();
           }
+          notify(
+            saved
+              ? "プレイリストに追加しました。"
+              : "プレイリストへの追加を保存できませんでした。",
+          );
         }}
         onTogglePlayed={() => {
           player.setEpisodePlayed(item.id, !played);
@@ -140,9 +152,24 @@ export function App() {
         library={library}
         played={player.played}
         renderEpisode={renderEpisode}
-        removeShow={removeShow}
+        removeShow={(show) => setPendingRemoval({ kind: "show", show })}
         notify={notify}
       />
+      {pendingRemoval && (
+        <DeleteDialog
+          kind={pendingRemoval.kind}
+          title={
+            pendingRemoval.kind === "show"
+              ? pendingRemoval.show.title
+              : pendingRemoval.episode.title
+          }
+          onCancel={() => setPendingRemoval(undefined)}
+          onConfirm={() => {
+            confirmRemoval(pendingRemoval);
+            setPendingRemoval(undefined);
+          }}
+        />
+      )}
       <div
         role="status"
         aria-atomic="true"

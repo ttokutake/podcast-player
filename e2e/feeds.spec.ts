@@ -139,6 +139,7 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 5000));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "番組の操作: 番組B" }).click();
   await page
     .getByRole("button", { name: "RSSフィードのURLをコピー: 番組B" })
     .click();
@@ -222,6 +223,9 @@ test("registers the final feed URL and rejects duplicate aliases", async ({
       .context()
       .grantPermissions(["clipboard-read", "clipboard-write"]);
     await page
+      .getByRole("button", { name: "番組の操作: 転送先の番組" })
+      .click();
+    await page
       .getByRole("button", { name: "RSSフィードのURLをコピー: 転送先の番組" })
       .click();
     await expect(
@@ -297,17 +301,25 @@ test("removing a playing show clears its files and persists removal", async ({
     name: "番組を削除: 削除対象",
     exact: true,
   });
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toBe("削除して良いですか？");
-    await dialog.dismiss();
+  const actions = page.getByRole("button", { name: "番組の操作: 削除対象" });
+  const confirmation = page.getByRole("dialog", {
+    name: "削除して良いですか？",
   });
+  await actions.click();
   await remove.click();
+  await expect(confirmation).toContainText("削除対象");
+  await expect(
+    confirmation.getByRole("button", { name: "キャンセル" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toHaveCount(0);
+  await expect(actions).toBeFocused();
   await expect(
     page.getByRole("button", { name: "一時停止", exact: true }),
   ).toBeVisible();
-  await expect(remove).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
+  await actions.click();
   await remove.click();
+  await confirmation.getByRole("button", { name: "削除", exact: true }).click();
   await expect(page.getByText("番組を削除しました。")).toBeVisible();
   await expect(page.locator("audio")).toHaveCount(0);
   const savedUrls = () =>
@@ -509,18 +521,18 @@ test.describe("mobile layout", () => {
       region.evaluate((element) => element.scrollHeight > element.clientHeight);
     expect(await hasOverflow()).toBe(false);
     const remove = region.getByRole("button", {
-      name: "番組を削除: 長いタイトルのある番組",
+      name: "番組の操作: 長いタイトルのある番組",
       exact: true,
     });
     await expect(remove.locator("svg")).toBeVisible();
     await expect(remove).toHaveText("");
     const heading = await summary.boundingBox();
-    const trash = await remove.boundingBox();
+    const more = await remove.boundingBox();
     expect(
       heading &&
-        trash &&
-        trash.y >= heading.y &&
-        trash.y + trash.height <= heading.y + heading.height,
+        more &&
+        more.y >= heading.y &&
+        more.y + more.height <= heading.y + heading.height,
     ).toBe(true);
     const toast = page.getByRole("status", { name: "操作結果" });
     await expect(toast).toHaveText("番組を追加しました。");
@@ -559,7 +571,7 @@ test.describe("mobile layout", () => {
       .boundingBox();
     const episodeCover = await rows.first().locator(".cover").boundingBox();
     expect(addCover?.width).toBe(episodeCover?.width);
-    expect(addCover?.x).toBe(episodeCover?.x);
+    expect(episodeCover?.x).toBeGreaterThan(addCover?.x ?? Infinity);
     const add = rows
       .first()
       .getByRole("button", { name: /^プレイリストに追加:/ });
@@ -653,7 +665,7 @@ test("shares the hourly refresh between shows and latest across reloads", async 
   await showsTab.click();
   await expect.poll(() => requests).toBe(3);
   await latestTab.click();
-  await expect(loading).toHaveText("新着エピソードを更新しています…");
+  await expect(loading).toHaveText("更新中…");
   await expect(latest.locator("li")).toHaveText(/更新確認 1/);
   finishRefresh();
   await expect(loading).toBeEmpty();
@@ -706,12 +718,16 @@ test("keeps cached episodes during refresh and never restores a deleted show", a
   const latest = page.getByRole("region", { name: "新着エピソード" });
   const loading = latest.getByRole("status");
   await latestTab.click();
-  await expect(loading).toHaveText("新着エピソードを更新しています…");
+  await expect(loading).toHaveText("更新中…");
   await expect(latest.locator("li")).toHaveCount(2);
 
   await showsTab.click();
-  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "番組の操作: 削除予定" }).click();
   await page.getByRole("button", { name: "番組を削除: 削除予定" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "削除", exact: true })
+    .click();
   await latestTab.click();
   await expect(loading).toBeVisible();
   await expect(latest.locator("li")).toHaveCount(1);
