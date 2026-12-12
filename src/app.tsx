@@ -26,12 +26,12 @@ export function App() {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  const refreshLatest = useEffectEvent(() => {
+  const refreshLibrary = useEffectEvent(() => {
     void refreshShows();
   });
   useEffect(() => {
     writeLibraryView(view);
-    if (view === "latest") refreshLatest();
+    if (view !== "playlist") refreshLibrary();
   }, [view]);
 
   function notify(message: string) {
@@ -47,6 +47,7 @@ export function App() {
   const player = usePlayback(shows, playlist, downloads, library.savePlaylist);
 
   function removeShow(show: Show) {
+    if (!window.confirm("削除して良いですか？")) return;
     const next = library.removeShow(show, player.getSavedPlayback());
     if (!next) {
       notify("番組の削除をブラウザに保存できませんでした。");
@@ -92,6 +93,8 @@ export function App() {
             : undefined
         }
         onPlaylistChange={() => {
+          if (view === "playlist" && !window.confirm("削除して良いですか？"))
+            return;
           if (view !== "playlist" && isCellularConnection()) {
             notify("WiFiに接続してください");
             return;

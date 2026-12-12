@@ -293,9 +293,21 @@ test("removing a playing show clears its files and persists removal", async ({
   ).toBeVisible();
 
   await page.getByRole("button", { name: "番組", exact: true }).click();
-  await page
-    .getByRole("button", { name: "番組を削除: 削除対象", exact: true })
-    .click();
+  const remove = page.getByRole("button", {
+    name: "番組を削除: 削除対象",
+    exact: true,
+  });
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toBe("削除して良いですか？");
+    await dialog.dismiss();
+  });
+  await remove.click();
+  await expect(
+    page.getByRole("button", { name: "一時停止", exact: true }),
+  ).toBeVisible();
+  await expect(remove).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
   await expect(page.getByText("番組を削除しました。")).toBeVisible();
   await expect(page.locator("audio")).toHaveCount(0);
   const savedUrls = () =>
@@ -512,7 +524,8 @@ test.describe("mobile layout", () => {
     ).toBe(true);
     const toast = page.getByRole("status", { name: "操作結果" });
     await expect(toast).toHaveText("番組を追加しました。");
-    await summary.click();
+    await summary.focus();
+    await summary.press("Enter");
     await expect(rows).toHaveCount(20);
     await expect(rows.last()).toContainText("長いタイトルのある番組 5");
     await expect(toast).toHaveText("番組を追加しました。");
@@ -597,15 +610,20 @@ test.describe("mobile layout", () => {
   });
 });
 
-test("refreshes the new-episode list once an hour across reloads", async ({
+test("shares the hourly refresh between shows and latest across reloads", async ({
   page,
 }) => {
   let requests = 0;
-  await page.route("**/hourly.xml", (route) => {
-    requests++;
-    return route.fulfill({
+  let finishRefresh = () => {};
+  const refreshGate = new Promise<void>((resolve) => {
+    finishRefresh = resolve;
+  });
+  await page.route("**/hourly.xml", async (route) => {
+    const request = ++requests;
+    if (request === 3) await refreshGate;
+    await route.fulfill({
       contentType: "application/rss+xml",
-      body: feed("更新確認", [1]),
+      body: feed("更新確認", [request === 3 ? 2 : 1]),
     });
   });
   await page.clock.install({ time: new Date("2026-12-06T01:00:00Z") });
@@ -616,23 +634,94 @@ test("refreshes the new-episode list once an hour across reloads", async ({
   const readRefresh = () =>
     page.evaluate(() => localStorage.getItem("podcast-player:last-refresh:v1"));
   await expect.poll(readRefresh).not.toBeNull();
-  expect(requests).toBe(2);
+  await expect.poll(() => requests).toBe(2);
   const lastRefresh = Number(await readRefresh());
   await page.reload();
   await expect(
     page.getByRole("region", { name: "新着エピソード" }).locator("li"),
   ).toHaveCount(1);
   expect(requests).toBe(2);
-  await nav.getByRole("button", { name: "番組", exact: true }).click();
+  const showsTab = nav.getByRole("button", { name: "番組", exact: true });
+  const latestTab = nav.getByRole("button", { name: "新着", exact: true });
+  const latest = page.getByRole("region", { name: "新着エピソード" });
+  const loading = latest.getByRole("status");
+  await showsTab.click();
+  await latestTab.click();
+  await expect(loading).toBeEmpty();
+  expect(requests).toBe(2);
   await page.clock.setFixedTime(lastRefresh + 60 * 60 * 1000);
-  await nav.getByRole("button", { name: "新着", exact: true }).click();
+  await showsTab.click();
   await expect.poll(() => requests).toBe(3);
+  await latestTab.click();
+  await expect(loading).toHaveText("新着エピソードを更新しています…");
+  await expect(latest.locator("li")).toHaveText(/更新確認 1/);
+  finishRefresh();
+  await expect(loading).toBeEmpty();
+  await expect(latest.locator("li")).toHaveText(/更新確認 2/);
   await expect
     .poll(async () => Number(await readRefresh()))
     .toBe(lastRefresh + 60 * 60 * 1000);
   await expect(
     page.getByRole("button", { name: "更新", exact: true }),
   ).toHaveCount(0);
+});
+
+test("keeps cached episodes during refresh and never restores a deleted show", async ({
+  page,
+}) => {
+  const cached = ["更新失敗", "削除予定"];
+  let refreshing = false;
+  let finishRefresh = () => {};
+  const refreshGate = new Promise<void>((resolve) => {
+    finishRefresh = resolve;
+  });
+  for (const [index, title] of cached.entries()) {
+    await page.route(`**/refresh-${index}.xml`, async (route) => {
+      if (!refreshing) {
+        await route.fulfill({
+          contentType: "application/rss+xml",
+          body: feed(title, [1]),
+        });
+        return;
+      }
+      await refreshGate;
+      if (index === 0) {
+        await route.fulfill({ status: 503 });
+      } else {
+        await route.fulfill({
+          contentType: "application/rss+xml",
+          body: feed(title, [2]),
+        });
+      }
+    });
+  }
+  await page.goto("/");
+  for (const [index, title] of cached.entries())
+    await subscribe(page, `/refresh-${index}.xml`, title);
+
+  refreshing = true;
+  const nav = page.getByRole("navigation", { name: "表示" });
+  const latestTab = nav.getByRole("button", { name: "新着", exact: true });
+  const showsTab = nav.getByRole("button", { name: "番組", exact: true });
+  const latest = page.getByRole("region", { name: "新着エピソード" });
+  const loading = latest.getByRole("status");
+  await latestTab.click();
+  await expect(loading).toHaveText("新着エピソードを更新しています…");
+  await expect(latest.locator("li")).toHaveCount(2);
+
+  await showsTab.click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "番組を削除: 削除予定" }).click();
+  await latestTab.click();
+  await expect(loading).toBeVisible();
+  await expect(latest.locator("li")).toHaveCount(1);
+
+  finishRefresh();
+  await expect(loading).toBeEmpty();
+  await expect(latest.getByRole("alert")).toContainText("更新できませんでした");
+  await expect(latest.locator("li")).toHaveText(/更新失敗 1/);
+  await page.reload();
+  await expect(latest.locator("li")).toHaveText(/更新失敗 1/);
 });
 
 test("reorders the playlist with the drag handle and persists the order", async ({

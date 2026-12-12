@@ -19,14 +19,21 @@ import type { PlaybackState } from "./storage";
 
 export function useLibrary() {
   const [shows, setShows] = useState(readShows);
+  const currentShows = useRef(shows);
   const [playlist, setPlaylist] = useState(readPlaylist);
   const [playlistError, setPlaylistError] = useState("");
   const [feedUrl, setFeedUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [feedError, setFeedError] = useState("");
 
   const lastRefresh = useRef(0);
   const feedOperation = useRef(false);
+
+  function updateShows(next: Show[]) {
+    currentShows.current = next;
+    setShows(next);
+  }
 
   async function addShows() {
     if (feedOperation.current) return "";
@@ -43,7 +50,8 @@ export function useLibrary() {
     feedOperation.current = true;
     setFeedError("");
     setBusy(true);
-    const nextShows = [...shows];
+    const subscriptions = currentShows.current;
+    const nextShows = [...subscriptions];
     const failed: string[] = [];
     const errors: string[] = [];
     try {
@@ -62,13 +70,13 @@ export function useLibrary() {
           );
         }
       }
-      const added = nextShows.length - shows.length;
+      const added = nextShows.length - subscriptions.length;
       if (added && !writeShows(nextShows)) {
         const message = "番組をブラウザに保存できませんでした。";
         setFeedError(message);
         return message;
       }
-      if (added) setShows(nextShows);
+      if (added) updateShows(nextShows);
       setFeedUrl(failed.join("\n"));
       setFeedError(errors.join(" "));
       if (!added) return errors[0];
@@ -85,29 +93,36 @@ export function useLibrary() {
 
   async function refreshShows() {
     const now = Date.now();
+    const subscriptions = currentShows.current;
     const refreshedAt = Math.max(lastRefresh.current, readLastRefresh());
     if (
       feedOperation.current ||
-      shows.length === 0 ||
+      subscriptions.length === 0 ||
       (now >= refreshedAt && now - refreshedAt < 60 * 60 * 1000)
     )
       return;
     feedOperation.current = true;
     setBusy(true);
+    setRefreshing(true);
     setFeedError("");
+    lastRefresh.current = now;
+    writeLastRefresh(now);
     try {
-      const refreshed = await refreshSubscriptions(shows);
-      setShows(refreshed.shows);
-      const stored = writeShows(refreshed.shows);
-      const errors = refreshed.failed.map(
-        (show) =>
-          `「${show.title}」を更新できませんでした。前回の一覧を表示しています。`,
-      );
+      const refreshed = await refreshSubscriptions(subscriptions);
+      const subscribed = new Set(currentShows.current.map(({ url }) => url));
+      const next = refreshed.shows.filter(({ url }) => subscribed.has(url));
+      updateShows(next);
+      const stored = writeShows(next);
+      const errors = refreshed.failed
+        .filter(({ url }) => subscribed.has(url))
+        .map(
+          (show) =>
+            `「${show.title}」を更新できませんでした。前回の一覧を表示しています。`,
+        );
       if (!stored) errors.push("更新結果をブラウザに保存できませんでした。");
       setFeedError(errors.join(" "));
-      lastRefresh.current = Date.now();
-      writeLastRefresh(lastRefresh.current);
     } finally {
+      setRefreshing(false);
       feedOperation.current = false;
       setBusy(false);
     }
@@ -124,12 +139,12 @@ export function useLibrary() {
   }
 
   function removeShow(show: Show, playback: PlaybackState) {
-    const previous = { shows, playlist, playback };
+    const previous = { shows: currentShows.current, playlist, playback };
     const next = removeShowData(show.url, previous);
     if (!persistLibraryRemoval(previous, next)) return undefined;
     setFeedError("");
     setPlaylistError("");
-    setShows(next.shows);
+    updateShows(next.shows);
     setPlaylist(next.playlist);
     return next;
   }
@@ -139,6 +154,7 @@ export function useLibrary() {
     playlist,
     feedUrl,
     busy,
+    refreshing,
     feedError,
     playlistError,
     addShows,
