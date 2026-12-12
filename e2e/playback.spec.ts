@@ -147,8 +147,16 @@ test("plays audio and restores each episode's position", async ({ page }) => {
     .getByRole("button", { name: "夕方のエピソード", exact: true })
     .click();
   await expect(slider).toBeEnabled();
-  await expectSeekPosition(0);
+  // Metadata can enable the slider before Chromium decodes the new audio.
+  await player.getByRole("button", { name: "再生", exact: true }).click();
+  await expect
+    .poll(() => audio.evaluate((media: HTMLAudioElement) => media.currentTime))
+    .toBeGreaterThan(0.2);
+  await player.getByRole("button", { name: "一時停止", exact: true }).click();
+  await expect(audio).toHaveJSProperty("paused", true);
   await slider.focus();
+  await slider.press("Home");
+  await expectSeekPosition(0);
   await slider.press("ArrowRight");
   await expectSeekPosition(0.1);
   await slider.press("ArrowRight");
