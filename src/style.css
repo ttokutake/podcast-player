@@ -149,21 +149,20 @@ summary {
 }
 .show-summary {
   display: grid;
-  grid-template-columns: 2.65rem minmax(0, 1fr) auto;
+  grid-template-columns: 0.55rem 2.65rem minmax(0, 1fr);
   align-items: center;
   gap: 0.55rem;
   padding-inline-end: calc(88px + 0.75rem);
 }
-.show-summary::after {
+.show-summary::before {
   content: "";
   inline-size: 0.45rem;
   block-size: 0.45rem;
-  margin-inline-end: 0.3rem;
   border-inline-end: 2px solid var(--muted);
   border-block-end: 2px solid var(--muted);
   transform: rotate(-45deg);
 }
-details[open] .show-summary::after {
+details[open] .show-summary::before {
   transform: rotate(45deg);
 }
 .show-summary + ul {

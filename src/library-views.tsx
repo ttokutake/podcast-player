@@ -34,7 +34,8 @@ export function LibraryViews({
     }
   }
 
-  const { busy, feedError, playlist, playlistError, shows } = library;
+  const { busy, feedError, playlist, playlistError, refreshing, shows } =
+    library;
   const latest =
     view === "latest" ? newestEpisodes(shows, played, Date.now()) : [];
   return (
@@ -69,7 +70,7 @@ export function LibraryViews({
                   className="episode-action"
                   type="button"
                   aria-label={`番組を削除: ${show.title}`}
-                  disabled={busy}
+                  disabled={busy && !refreshing}
                   onClick={() => removeShow(show)}
                 >
                   <Icon name="trash" />
@@ -82,7 +83,10 @@ export function LibraryViews({
           )}
         </section>
       ) : view === "latest" ? (
-        <section key="latest" aria-label="新着エピソード" aria-busy={busy}>
+        <section key="latest" aria-label="新着エピソード">
+          <div role="status">
+            {refreshing && <p>新着エピソードを更新しています…</p>}
+          </div>
           {feedError && <p role="alert">{feedError}</p>}
           {playlistError && <p role="alert">{playlistError}</p>}
           {latest.length ? (
@@ -92,7 +96,7 @@ export function LibraryViews({
               )}
             </ul>
           ) : (
-            !busy && (
+            !refreshing && (
               <p>
                 {shows.length
                   ? "未再生の新着エピソードはありません。"
