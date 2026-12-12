@@ -5,7 +5,12 @@ import {
   feedSourceHeader,
 } from "../src/audio-relay-route";
 import { relayDestination as destination } from "./relay-destination";
-import { feedLimit } from "./relay-limits.ts";
+import {
+  audioLimit,
+  feedLimit,
+  relayResponseHeaders,
+  requestLimit,
+} from "./relay-policy.ts";
 
 type Environment = {
   AUDIO_RATE_LIMIT: {
@@ -25,14 +30,6 @@ declare class HTMLRewriter {
   transform(response: Response): Response;
 }
 
-const audioLimit = 512 * 1024 * 1024;
-const requestLimit = 16 * 1024;
-const responseHeaders = {
-  "cache-control": "no-store",
-  "content-security-policy": "sandbox; default-src 'none'",
-  "cross-origin-resource-policy": "same-origin",
-  "x-content-type-options": "nosniff",
-};
 const xmlEntities: Record<string, string> = {
   amp: "&",
   apos: "'",
@@ -42,7 +39,7 @@ const xmlEntities: Record<string, string> = {
 };
 
 function reject(status: number) {
-  return new Response(null, { status, headers: responseHeaders });
+  return new Response(null, { status, headers: relayResponseHeaders });
 }
 
 async function fetchUpstream(url: URL, ownHost: string, signal: AbortSignal) {
@@ -144,7 +141,7 @@ async function relayFeed(feed: URL, ownHost: string, signal: AbortSignal) {
   if (!rss) return reject(422);
   return new Response(bytes, {
     headers: {
-      ...responseHeaders,
+      ...relayResponseHeaders,
       "content-type": "application/octet-stream",
       [feedSourceHeader]: url.href,
     },
@@ -159,7 +156,7 @@ export default {
     if (request.method !== "POST")
       return new Response(null, {
         status: 405,
-        headers: { ...responseHeaders, allow: "POST" },
+        headers: { ...relayResponseHeaders, allow: "POST" },
       });
     const ip = request.headers.get("cf-connecting-ip");
     const site = request.headers.get("sec-fetch-site");
@@ -236,7 +233,7 @@ export default {
         return reject(length > audioLimit ? 413 : 502);
       }
       return new Response(limitedBody(response.body, audioLimit), {
-        headers: { ...responseHeaders, "content-type": type },
+        headers: { ...relayResponseHeaders, "content-type": type },
       });
     } catch {
       return reject(502);

@@ -606,16 +606,8 @@ test.describe("mobile layout", () => {
       .click();
     const player = page.getByRole("region", { name: "プレイヤー" });
     const toggle = player.getByRole("heading").getByRole("button");
-    const titleText = toggle.locator(".player-title-text");
-    const titleAnimations = () =>
-      titleText.evaluate((element) => element.getAnimations().length);
-    await expect.poll(titleAnimations).toBe(1);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect.poll(titleAnimations).toBe(0);
-    expect(
-      await titleText.evaluate((element) => element.getClientRects().length),
-    ).toBeGreaterThan(1);
     const [title, chevron, cover] = await Promise.all([
       toggle.boundingBox(),
       toggle.locator("svg").boundingBox(),
@@ -627,19 +619,77 @@ test.describe("mobile layout", () => {
     expect(chevron.y + chevron.height).toBeLessThan(cover.y);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect.poll(titleAnimations).toBe(1);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect.poll(titleAnimations).toBe(0);
-
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.setViewportSize({ width: 1024, height: 768 });
-    await rows
-      .nth(1)
-      .getByRole("button", { name: /^長いタイトル/ })
-      .click();
-    await expect(titleText).toHaveText("長いタイトルのある番組 23");
-    expect(await titleAnimations()).toBe(0);
   });
+});
+
+test("scrolls overflowing mini-player titles at a steady pace and wraps them when expanded", async ({
+  page,
+}) => {
+  const longTitle = "スクロールするエピソードのタイトル".repeat(4);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.route("**/title.xml", (route) =>
+    route.fulfill({
+      contentType: "application/rss+xml",
+      body: feed("タイトルの検証", [1, 2])
+        .replace("タイトルの検証 2", longTitle)
+        .replace("タイトルの検証 1", "短い話"),
+    }),
+  );
+  await page.goto("/");
+  await subscribe(page, "/title.xml", "タイトルの検証");
+  await page.locator(".show-summary").click();
+  await page.getByRole("button", { name: new RegExp(`^${longTitle}`) }).click();
+  const toggle = page.getByRole("heading").getByRole("button", {
+    name: longTitle,
+    exact: true,
+  });
+  const title = toggle.locator(".player-title-text");
+  const count = () =>
+    title.evaluate((element) => element.getAnimations().length);
+  await expect.poll(count).toBe(1);
+  const scroll = await title.evaluate((element) => {
+    const animation = element.getAnimations()[0];
+    if (!animation) throw new Error("The title did not animate.");
+    animation.pause();
+    const duration = Number(animation.effect?.getTiming().duration);
+    const position = (time: number) => {
+      animation.currentTime = time;
+      return new DOMMatrixReadOnly(getComputedStyle(element).transform).m41;
+    };
+    return {
+      distance: element.scrollWidth - (element.parentElement?.clientWidth ?? 0),
+      duration,
+      start: position(1400),
+      middle: position(2500),
+      end: position(duration - 1500),
+      hold: position(duration - 100),
+    };
+  });
+  expect(scroll.distance).toBeGreaterThan(30);
+  expect(scroll.start).toBe(0);
+  expect(scroll.middle).toBeCloseTo(-30, 1);
+  expect(Math.abs(scroll.end + scroll.distance)).toBeLessThan(1);
+  expect(scroll.hold).toBeCloseTo(scroll.end, 1);
+
+  await toggle.click();
+  await expect.poll(count).toBe(0);
+  await expect(title).toHaveText(longTitle);
+  expect(
+    await title.evaluate((element) => element.getClientRects().length),
+  ).toBeGreaterThan(1);
+  await toggle.click();
+  await expect.poll(count).toBe(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(count).toBe(0);
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByRole("button", { name: /^短い話/ }).click();
+  const shortTitle = page.getByRole("heading").locator(".player-title-text");
+  await expect(shortTitle).toHaveText("短い話");
+  expect(
+    await shortTitle.evaluate((element) => element.getAnimations().length),
+  ).toBe(0);
 });
 
 test("shares the hourly refresh between shows and latest across reloads", async ({
@@ -777,6 +827,64 @@ test("keeps cached episodes during refresh and never restores a deleted show", a
   await expect(latest.locator("li")).toHaveText(/更新失敗 1/);
   await page.reload();
   await expect(latest.locator("li")).toHaveText(/更新失敗 1/);
+});
+
+test("merges a delayed RSS update with subscriptions changed in another tab", async ({
+  page,
+  context,
+}) => {
+  let updating = false;
+  let finishRefresh = () => {};
+  const gate = new Promise<void>((resolve) => {
+    finishRefresh = resolve;
+  });
+  for (const [path, name] of [
+    ["remove", "削除する番組"],
+    ["keep", "更新する番組"],
+    ["add", "追加する番組"],
+  ]) {
+    await context.route(`**/cross-tab-${path}.xml`, async (route) => {
+      const refresh = updating && path !== "add";
+      if (refresh) await gate;
+      await route.fulfill({
+        contentType: "application/rss+xml",
+        body: feed(name, [refresh ? 2 : 1]),
+      });
+    });
+  }
+
+  await page.goto("/");
+  await subscribe(page, "/cross-tab-remove.xml", "削除する番組");
+  await subscribe(page, "/cross-tab-keep.xml", "更新する番組");
+  updating = true;
+  await page.getByRole("button", { name: "新着", exact: true }).click();
+  const status = page.getByRole("status", { name: "RSSの更新" });
+  await expect(status).toHaveText("エピソードを取得中…");
+
+  const editing = await context.newPage();
+  await editing.goto(page.url());
+  await editing.getByRole("button", { name: "番組", exact: true }).click();
+  await editing
+    .getByRole("button", { name: "番組の操作: 削除する番組" })
+    .click();
+  await editing
+    .getByRole("button", { name: "番組を削除: 削除する番組" })
+    .click();
+  await editing
+    .getByRole("dialog")
+    .getByRole("button", { name: "削除", exact: true })
+    .click();
+  await subscribe(editing, "/cross-tab-add.xml", "追加する番組");
+
+  finishRefresh();
+  await expect(status).toBeEmpty();
+  const titles = page
+    .getByRole("region", { name: "新着エピソード" })
+    .locator("li strong");
+  await expect(titles).toHaveText(["追加する番組 1", "更新する番組 2"]);
+  await page.reload();
+  await page.getByRole("button", { name: "新着", exact: true }).click();
+  await expect(titles).toHaveText(["追加する番組 1", "更新する番組 2"]);
 });
 
 test("reorders the playlist with the drag handle and persists the order", async ({

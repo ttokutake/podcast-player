@@ -48,14 +48,14 @@ export function writeLastRefresh(value: number) {
   }
 }
 
-function readStoredArray(storageKey: string): unknown[] {
+function readStoredArray(storageKey: string): unknown[] | undefined {
   try {
     const stored: unknown = JSON.parse(
       localStorage.getItem(storageKey) ?? "[]",
     );
-    return Array.isArray(stored) ? stored : [];
+    return Array.isArray(stored) ? stored : undefined;
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -90,8 +90,8 @@ function isStoredShow(value: unknown): value is Show {
   );
 }
 
-export function readShows(): Show[] {
-  return readStoredArray(key).filter(isStoredShow);
+export function readShows(fallback: Show[] = []): Show[] {
+  return readStoredArray(key)?.filter(isStoredShow) ?? fallback;
 }
 
 export function writeShows(shows: Show[]) {
@@ -104,7 +104,7 @@ export function writeShows(shows: Show[]) {
 }
 
 export function readPlaylist(): PlaylistEpisode[] {
-  return readStoredArray(playlistKey)
+  return (readStoredArray(playlistKey) ?? [])
     .filter(isStoredEpisode)
     .map((item) => ({
       ...item,
