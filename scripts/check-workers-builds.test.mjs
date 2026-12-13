@@ -100,12 +100,24 @@ for (const [name, request] of Object.entries({
   transport: () => {
     throw new Error("private fixture");
   },
+  timeout: () => {
+    throw new DOMException("private fixture", "TimeoutError");
+  },
+  forbidden: () => new Response("private fixture", { status: 403 }),
   malformed: () => new Response("private fixture"),
 })) {
   test(name, async () =>
     assert.deepEqual(await check(env, request), {
       code: 2,
-      message: "indeterminate",
+      message:
+        "indeterminate: " +
+        {
+          redirect: "HTTP 302",
+          forbidden: "HTTP 403",
+          timeout: "timeout",
+          transport: "request or response error",
+          malformed: "invalid JSON",
+        }[name],
     }),
   );
 }
