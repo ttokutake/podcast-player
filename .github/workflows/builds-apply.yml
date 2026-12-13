@@ -9,10 +9,6 @@ on:
         description: Check the production credential with a read-only GET
         type: boolean
         default: false
-      apply:
-        description: Apply the reviewed production changes
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -72,7 +68,7 @@ jobs:
 
   apply:
     needs: plan
-    if: github.ref == 'refs/heads/main' && !inputs.verify_credential && needs.plan.outputs.drift == 'true' && (inputs.apply || (github.event_name == 'push' && vars.CLOUDFLARE_BUILDS_AUTO_APPLY == 'true'))
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && needs.plan.outputs.drift == 'true'
     runs-on: ubuntu-latest
     environment: cloudflare-builds-production
     steps:
@@ -90,7 +86,6 @@ jobs:
       - name: Recheck, apply changed fields and verify
         run: node scripts/check-workers-builds.mjs --apply
         env:
-          CLOUDFLARE_BUILDS_APPLY_ENABLED: ${{ vars.CLOUDFLARE_BUILDS_APPLY_ENABLED }}
           CLOUDFLARE_ACCOUNT_ID: ${{ needs.plan.outputs.account }}
           CLOUDFLARE_WORKER_TAG: ${{ needs.plan.outputs.tag }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_BUILDS_WRITE_TOKEN }}
