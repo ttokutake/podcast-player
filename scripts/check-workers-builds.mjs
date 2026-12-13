@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import config from "../workers-builds.json" with { type: "json" };
 
@@ -32,7 +33,35 @@ function complete(page, count) {
   );
 }
 
-export async function check(env, request = fetch, apply = false) {
+function pushBaseline(env) {
+  const before = env.BUILDS_BEFORE_SHA;
+  const after = env.GITHUB_SHA;
+  if (
+    ![before, after].every(
+      (sha) =>
+        typeof sha === "string" &&
+        /^[0-9a-f]{40}$/.test(sha) &&
+        !/^0+$/.test(sha),
+    ) ||
+    before === after
+  )
+    throw new Error();
+  const git = (...args) =>
+    execFileSync("git", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  if (git("rev-parse", "HEAD").trim() !== after) throw new Error();
+  git("merge-base", "--is-ancestor", before, after);
+  return JSON.parse(git("show", before + ":workers-builds.json"));
+}
+
+export async function check(
+  env,
+  request = fetch,
+  apply = false,
+  loadBaseline = pushBaseline,
+) {
   const unknown = (reason) => ({
     code: 2,
     message: `indeterminate: ${reason}`,
@@ -63,6 +92,18 @@ export async function check(env, request = fetch, apply = false) {
   )
     return unknown("invalid input");
   try {
+    const baseline = apply ? loadBaseline(env) : null;
+    if (
+      apply &&
+      (config.repository !== "ttokutake/podcast-player" ||
+        baseline?.repository !== config.repository ||
+        !baseline.expected ||
+        Object.keys(baseline.expected).length !== Object.keys(fields).length ||
+        !Object.entries(fields).every(([k, t]) =>
+          valid(baseline.expected[k], t),
+        ))
+    )
+      return unknown("invalid baseline");
     const response = await request(
       `https://api.cloudflare.com/client/v4/accounts/${account}/builds/workers/${tag}/triggers`,
       {
@@ -98,7 +139,11 @@ export async function check(env, request = fetch, apply = false) {
       const actual = matches[0][field];
       if (!valid(expected, type) || !valid(actual, type))
         return unknown("invalid response or configuration");
-      if (!isDeepStrictEqual(expected, actual)) drift.push(field);
+      if (!isDeepStrictEqual(expected, actual)) {
+        if (apply && !isDeepStrictEqual(baseline.expected[field], actual))
+          return unknown("unexpected drift");
+        drift.push(field);
+      }
     }
     if (apply && drift.length) {
       const id = matches[0].trigger_uuid;
@@ -126,7 +171,10 @@ export async function check(env, request = fetch, apply = false) {
       if (updated.status !== 200) return httpError(updated.status);
       if ((await updated.json()).success !== true)
         return unknown("invalid response or configuration");
-      return check(env, request);
+      const verified = await check(env, request);
+      if (verified.code === 0)
+        verified.message = `applied: ${drift.join(", ")}; ${verified.message}`;
+      return verified;
     }
     return drift.length
       ? { code: 1, message: `drift: ${drift.join(", ")}` }
