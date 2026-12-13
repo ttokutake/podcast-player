@@ -11,6 +11,29 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+## デスクトップで再生を確認する
+
+### Windows の Chrome・Edge で聴く
+
+1. Wi-Fi に接続し、[本番の Podcast Player](https://podcast-player.tadatoshi-tokutake.workers.dev/) を開きます。普段のライブラリと分けるには、Chrome のシークレット ウィンドウか Edge の InPrivate ウィンドウを使います。
+2. 「番組」→「番組を追加」を開き、「RSSフィードのURL」に公開番組 Mark Tonight NTR の `https://anchor.fm/s/10c0ff8b8/podcast/rss` を入力して「登録」を押します。
+3. 番組を開き、任意の1話の「プレイリストに追加」を押します。「ダウンロード済み」になったら「プレイリスト」でその話をクリックします。停止中なら「再生」を押します。
+4. プレイヤーの番組回タイトルをクリックして再生位置を表示します。声や音が聞こえ、経過時間が数秒進むことを確認します。「一時停止」で音と時間が止まり、「10秒進む」で位置が移り、「再生」でそこから続けば合格です。
+5. 失敗した場合は OS・ブラウザーのバージョン、試した公開エピソード、止まった手順、画面のエラー、経過時間の変化と音の有無を記録します。時間だけ進む場合は、タブのミュートと Windows の出力先も確認します。
+
+### ローカルで同じ再生操作を自動検査する
+
+上記の指定バージョンの Node.js と pnpm を用意し、リポジトリ直下で実行します。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm build
+pnpm test:e2e e2e/playback.spec.ts --project=chromium --grep "plays audio and restores each episode's position"
+```
+
+既存の Playwright テストがローカルの RSS と24秒の無音 WAV を使い、デスクトップ Chromium で再生ボタンをクリックします。音声要素の再生位置が0.2秒を超えるまで待ち、一時停止・シーク・再読み込み後の位置復元も確認します。外部 RSS の到達性とスピーカーからの音は上の手動手順で確認します。macOS Safari の再生も確認する場合は、そのブラウザーで同じ手動手順を実施します。
+
 ## 本番 Workers Builds の設定照合
 
 対象アカウントで `Workers Metadata Read-Only` を持つトークンを `CLOUDFLARE_API_TOKEN`、アカウント ID を `CLOUDFLARE_ACCOUNT_ID`、本番の `podcast-player` の Worker tag を `CLOUDFLARE_WORKER_TAG` に設定します。
