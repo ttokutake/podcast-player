@@ -5,7 +5,7 @@
     "branch_includes": ["main"],
     "branch_excludes": [],
     "path_includes": ["*"],
-    "path_excludes": ["__workers_builds_sync_smoke_20261213__.txt"],
+    "path_excludes": [],
     "root_directory": "/",
     "build_caching_enabled": true,
     "build_command": "pnpm run build",
