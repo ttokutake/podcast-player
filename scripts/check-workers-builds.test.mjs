@@ -109,3 +109,49 @@ for (const [name, request] of Object.entries({
     }),
   );
 }
+
+for (const mode of [
+  "patch",
+  "noop",
+  "disabled",
+  "bad-id",
+  "denied",
+  "unconfirmed",
+]) {
+  test(`apply: ${mode}`, async () => {
+    const payload = fixture();
+    const id = "12345678-1234-1234-1234-123456789abc";
+    payload.result[0].trigger_uuid = mode === "bad-id" ? "../other" : id;
+    if (mode !== "noop") payload.result[0].root_directory = "/old";
+    const methods = [];
+    const result = await check(
+      { ...env, CLOUDFLARE_BUILDS_APPLY_ENABLED: String(mode !== "disabled") },
+      async (url, options) => {
+        methods.push(options.method ?? "GET");
+        if (options.method !== "PATCH") return Response.json(payload);
+        assert.equal(
+          url,
+          `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/builds/triggers/${id}`,
+        );
+        assert.deepEqual(JSON.parse(options.body), {
+          root_directory: config.expected.root_directory,
+        });
+        assert.equal(options.redirect, "error");
+        if (mode === "denied") return new Response(null, { status: 403 });
+        if (mode === "patch")
+          payload.result[0].root_directory = config.expected.root_directory;
+        return Response.json({ success: true });
+      },
+      true,
+    );
+    const expected = {
+      patch: [0, "GET PATCH GET"],
+      noop: [0, "GET"],
+      disabled: [2, ""],
+      "bad-id": [2, "GET"],
+      denied: [2, "GET PATCH"],
+      unconfirmed: [1, "GET PATCH GET"],
+    };
+    assert.deepEqual([result.code, methods.join(" ")], expected[mode]);
+  });
+}

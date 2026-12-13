@@ -32,7 +32,7 @@ function complete(page, count) {
   );
 }
 
-export async function check(env, request = fetch) {
+export async function check(env, request = fetch, apply = false) {
   const unknown = { code: 2, message: "indeterminate" };
   const {
     CLOUDFLARE_ACCOUNT_ID: account,
@@ -43,7 +43,8 @@ export async function check(env, request = fetch) {
     ![account, tag].every(
       (id) => typeof id === "string" && /^[a-f0-9]{32}$/.test(id),
     ) ||
-    !token
+    !token ||
+    (apply && env.CLOUDFLARE_BUILDS_APPLY_ENABLED !== "true")
   )
     return unknown;
   try {
@@ -85,6 +86,33 @@ export async function check(env, request = fetch) {
       if (!valid(expected, type) || !valid(actual, type)) return unknown;
       if (!isDeepStrictEqual(expected, actual)) drift.push(field);
     }
+    if (apply && drift.length) {
+      const id = matches[0].trigger_uuid;
+      if (
+        typeof id !== "string" ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
+      )
+        return unknown;
+      const patch = Object.fromEntries(
+        drift.map((field) => [field, config.expected[field]]),
+      );
+      const updated = await request(
+        `https://api.cloudflare.com/client/v4/accounts/${account}/builds/triggers/${id}`,
+        {
+          method: "PATCH",
+          redirect: "error",
+          signal: AbortSignal.timeout(20000),
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(patch),
+        },
+      );
+      if (updated.status !== 200 || (await updated.json()).success !== true)
+        return unknown;
+      return check(env, request);
+    }
     return drift.length
       ? { code: 1, message: `drift: ${drift.join(", ")}` }
       : { code: 0, message: "match: 8 fields" };
@@ -94,7 +122,11 @@ export async function check(env, request = fetch) {
 }
 
 if (import.meta.main) {
-  const { code, message } = await check(process.env);
+  const { code, message } =
+    process.argv.length === 2 ||
+    (process.argv.length === 3 && process.argv[2] === "--apply")
+      ? await check(process.env, fetch, process.argv[2] === "--apply")
+      : { code: 2, message: "invalid arguments" };
   console.log(message);
   process.exitCode = code;
 }
