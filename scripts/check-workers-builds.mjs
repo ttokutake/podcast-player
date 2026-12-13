@@ -33,7 +33,16 @@ function complete(page, count) {
 }
 
 export async function check(env, request = fetch, apply = false) {
-  const unknown = { code: 2, message: "indeterminate" };
+  const unknown = (reason) => ({
+    code: 2,
+    message: `indeterminate: ${reason}`,
+  });
+  const httpError = (status) =>
+    unknown(
+      Number.isInteger(status) && status >= 100 && status <= 599
+        ? `HTTP ${status}`
+        : "invalid response",
+    );
   const {
     CLOUDFLARE_ACCOUNT_ID: account,
     CLOUDFLARE_WORKER_TAG: tag,
@@ -46,7 +55,7 @@ export async function check(env, request = fetch, apply = false) {
     !token ||
     (apply && env.CLOUDFLARE_BUILDS_APPLY_ENABLED !== "true")
   )
-    return unknown;
+    return unknown("invalid input");
   try {
     const response = await request(
       `https://api.cloudflare.com/client/v4/accounts/${account}/builds/workers/${tag}/triggers`,
@@ -56,14 +65,14 @@ export async function check(env, request = fetch, apply = false) {
         signal: AbortSignal.timeout(20000),
       },
     );
-    if (response.status !== 200) return unknown;
+    if (response.status !== 200) return httpError(response.status);
     const { success, result, result_info } = await response.json();
     if (
       success !== true ||
       !Array.isArray(result) ||
       !complete(result_info, result.length)
     )
-      return unknown;
+      return unknown("invalid response or configuration");
     const matches = result.filter((row) => {
       const repo = row.repo_connection;
       return (
@@ -74,16 +83,15 @@ export async function check(env, request = fetch, apply = false) {
         `${repo.provider_account_name}/${repo.repo_name}` === config.repository
       );
     });
-    if (
-      matches.length !== 1 ||
-      Object.keys(config.expected).length !== Object.keys(fields).length
-    )
-      return unknown;
+    if (matches.length !== 1) return unknown("target mismatch");
+    if (Object.keys(config.expected).length !== Object.keys(fields).length)
+      return unknown("invalid response or configuration");
     const drift = [];
     for (const [field, type] of Object.entries(fields)) {
       const expected = config.expected[field];
       const actual = matches[0][field];
-      if (!valid(expected, type) || !valid(actual, type)) return unknown;
+      if (!valid(expected, type) || !valid(actual, type))
+        return unknown("invalid response or configuration");
       if (!isDeepStrictEqual(expected, actual)) drift.push(field);
     }
     if (apply && drift.length) {
@@ -92,7 +100,7 @@ export async function check(env, request = fetch, apply = false) {
         typeof id !== "string" ||
         !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
       )
-        return unknown;
+        return unknown("invalid response or configuration");
       const patch = Object.fromEntries(
         drift.map((field) => [field, config.expected[field]]),
       );
@@ -109,15 +117,18 @@ export async function check(env, request = fetch, apply = false) {
           body: JSON.stringify(patch),
         },
       );
-      if (updated.status !== 200 || (await updated.json()).success !== true)
-        return unknown;
+      if (updated.status !== 200) return httpError(updated.status);
+      if ((await updated.json()).success !== true)
+        return unknown("invalid response or configuration");
       return check(env, request);
     }
     return drift.length
       ? { code: 1, message: `drift: ${drift.join(", ")}` }
       : { code: 0, message: "match: 8 fields" };
-  } catch {
-    return unknown;
+  } catch (error) {
+    if (error?.name === "TimeoutError") return unknown("timeout");
+    if (error instanceof SyntaxError) return unknown("invalid JSON");
+    return unknown("request or response error");
   }
 }
 
