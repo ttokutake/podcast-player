@@ -153,11 +153,11 @@ for (const mode of [
     const result = await check(
       {
         ...env,
-        GITHUB_EVENT_NAME: mode === "disabled" ? "workflow_dispatch" : "push",
-        GITHUB_REF_PROTECTED: "true",
-        GITHUB_JOB: "apply",
-        GITHUB_REF: "refs/heads/main",
-        GITHUB_WORKFLOW_REF:
+        BUILDS_EVENT_NAME: mode === "disabled" ? "workflow_dispatch" : "push",
+        BUILDS_REF_PROTECTED: "true",
+        BUILDS_JOB: "apply",
+        BUILDS_REF: "refs/heads/main",
+        BUILDS_WORKFLOW_REF:
           "ttokutake/podcast-player/.github/workflows/builds-apply.yml@refs/heads/main",
       },
       async (url, options) => {

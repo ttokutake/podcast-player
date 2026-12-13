@@ -81,16 +81,19 @@ export async function check(
     ![account, tag].every(
       (id) => typeof id === "string" && /^[a-f0-9]{32}$/.test(id),
     ) ||
-    !token ||
-    (apply &&
-      (env.GITHUB_EVENT_NAME !== "push" ||
-        env.GITHUB_REF_PROTECTED !== "true" ||
-        env.GITHUB_JOB !== "apply" ||
-        env.GITHUB_WORKFLOW_REF !==
-          "ttokutake/podcast-player/.github/workflows/builds-apply.yml@refs/heads/main" ||
-        env.GITHUB_REF !== "refs/heads/main"))
+    !token
   )
     return unknown("invalid input");
+  if (
+    apply &&
+    (env.BUILDS_EVENT_NAME !== "push" ||
+      env.BUILDS_REF_PROTECTED !== "true" ||
+      env.BUILDS_JOB !== "apply" ||
+      env.BUILDS_WORKFLOW_REF !==
+        "ttokutake/podcast-player/.github/workflows/builds-apply.yml@refs/heads/main" ||
+      env.BUILDS_REF !== "refs/heads/main")
+  )
+    return unknown("untrusted apply context");
   try {
     const baseline = apply ? loadBaseline(env) : null;
     if (
