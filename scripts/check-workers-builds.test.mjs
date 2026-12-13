@@ -137,7 +137,15 @@ for (const mode of [
     if (mode !== "noop") payload.result[0].root_directory = "/old";
     const methods = [];
     const result = await check(
-      { ...env, CLOUDFLARE_BUILDS_APPLY_ENABLED: String(mode !== "disabled") },
+      {
+        ...env,
+        GITHUB_EVENT_NAME: mode === "disabled" ? "workflow_dispatch" : "push",
+        GITHUB_REF_PROTECTED: "true",
+        GITHUB_JOB: "apply",
+        GITHUB_REF: "refs/heads/main",
+        GITHUB_WORKFLOW_REF:
+          "ttokutake/podcast-player/.github/workflows/builds-apply.yml@refs/heads/main",
+      },
       async (url, options) => {
         methods.push(options.method ?? "GET");
         if (options.method !== "PATCH") return Response.json(payload);

@@ -53,7 +53,13 @@ export async function check(env, request = fetch, apply = false) {
       (id) => typeof id === "string" && /^[a-f0-9]{32}$/.test(id),
     ) ||
     !token ||
-    (apply && env.CLOUDFLARE_BUILDS_APPLY_ENABLED !== "true")
+    (apply &&
+      (env.GITHUB_EVENT_NAME !== "push" ||
+        env.GITHUB_REF_PROTECTED !== "true" ||
+        env.GITHUB_JOB !== "apply" ||
+        env.GITHUB_WORKFLOW_REF !==
+          "ttokutake/podcast-player/.github/workflows/builds-apply.yml@refs/heads/main" ||
+        env.GITHUB_REF !== "refs/heads/main"))
   )
     return unknown("invalid input");
   try {
