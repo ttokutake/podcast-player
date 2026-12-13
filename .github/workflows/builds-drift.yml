@@ -1,11 +1,12 @@
 name: Production Builds drift
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
 permissions: {}
 jobs:
   drift:
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     environment: cloudflare-builds-read
     permissions:
@@ -29,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
   report:
-    if: always()
+    if: always() && github.event.workflow_run.event == 'pull_request'
     needs: drift
     runs-on: ubuntu-latest
     permissions:
@@ -38,7 +39,7 @@ jobs:
       - name: Record result on PR head
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RESULT: ${{ needs.drift.result }}
         run: |
           [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
