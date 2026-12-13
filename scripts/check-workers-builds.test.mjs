@@ -129,12 +129,26 @@ for (const mode of [
   "bad-id",
   "denied",
   "unconfirmed",
+  "unrelated",
+  "third",
+  "invalid-baseline",
+  "restore",
 ]) {
   test(`apply: ${mode}`, async () => {
     const payload = fixture();
     const id = "12345678-1234-1234-1234-123456789abc";
     payload.result[0].trigger_uuid = mode === "bad-id" ? "../other" : id;
     if (mode !== "noop") payload.result[0].root_directory = "/old";
+    const baseline = structuredClone(config);
+    baseline.expected.root_directory = "/old";
+    if (mode === "unrelated") payload.result[0].deploy_command = "other";
+    if (mode === "third") payload.result[0].root_directory = "/third";
+    if (mode === "invalid-baseline") delete baseline.expected.path_includes;
+    if (mode === "restore") {
+      baseline.expected.path_excludes = ["unused.txt"];
+      payload.result[0].path_excludes = ["unused.txt"];
+      payload.result[0].root_directory = config.expected.root_directory;
+    }
     const methods = [];
     const result = await check(
       {
@@ -153,18 +167,30 @@ for (const mode of [
           url,
           `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/builds/triggers/${id}`,
         );
-        assert.deepEqual(JSON.parse(options.body), {
-          root_directory: config.expected.root_directory,
-        });
+        assert.deepEqual(
+          JSON.parse(options.body),
+          mode === "restore"
+            ? { path_excludes: config.expected.path_excludes }
+            : {
+                root_directory: config.expected.root_directory,
+              },
+        );
         assert.equal(options.redirect, "error");
         if (mode === "denied") return new Response(null, { status: 403 });
+        if (mode === "restore")
+          payload.result[0].path_excludes = config.expected.path_excludes;
         if (mode === "patch")
           payload.result[0].root_directory = config.expected.root_directory;
         return Response.json({ success: true });
       },
       true,
+      () => baseline,
     );
     const expected = {
+      unrelated: [2, "GET"],
+      third: [2, "GET"],
+      "invalid-baseline": [2, ""],
+      restore: [0, "GET PATCH GET"],
       patch: [0, "GET PATCH GET"],
       noop: [0, "GET"],
       disabled: [2, ""],
