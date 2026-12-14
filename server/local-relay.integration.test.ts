@@ -19,6 +19,10 @@ import {
 import { localRelay } from "./local-relay";
 import { fetchPublic } from "./local-upstream";
 
+vi.mock("./managed-feed", async (original) => ({
+  ...(await original<typeof import("./managed-feed")>()),
+  fetchManagedFeed: vi.fn(),
+}));
 vi.mock("./local-upstream", () => ({ fetchPublic: vi.fn() }));
 const upstream = vi.mocked(fetchPublic);
 const feed = "https://podcast.example.org/show.rss";
@@ -55,6 +59,7 @@ function audioRequest(url = track, headers: Record<string, string> = {}) {
 }
 
 beforeAll(async () => {
+  vi.stubEnv("PODCAST_MANAGED_YOUNG", "0");
   server = await createServer({
     configFile: false,
     plugins: [localRelay()],
@@ -63,13 +68,16 @@ beforeAll(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   await server.listen();
+  vi.unstubAllEnvs();
   const address = server.httpServer?.address();
   if (!address || typeof address === "string")
     throw new Error("Relay test server has no HTTP address.");
   origin = `http://127.0.0.1:${address.port}`;
 });
 
-beforeEach(() => upstream.mockReset());
+beforeEach(() => {
+  upstream.mockReset();
+});
 afterAll(async () => server?.close());
 
 describe("local podcast relay", () => {
@@ -174,5 +182,51 @@ describe("local podcast relay", () => {
         }),
       );
     expect((await audioRequest()).status).toBe(413);
+  });
+});
+
+describe("managed feed routing", () => {
+  it("uses the opt-in only for the exact feed and never for audio", async () => {
+    const { managedFeed, fetchManagedFeed } = await import("./managed-feed");
+    const managed = vi.mocked(fetchManagedFeed);
+    managed.mockResolvedValue({
+      body: Buffer.from("<rss/>"),
+      url: new URL(managedFeed),
+    });
+    upstream.mockRejectedValue(new Error("direct path"));
+    const send = (url: string, feed: string) =>
+      fetch(url + feedRelayRoute, relayRequest({ feed }));
+    expect((await send(origin, managedFeed)).status).toBe(502);
+    vi.stubEnv("PODCAST_MANAGED_YOUNG", "1");
+    const dev = await createServer({
+      configFile: false,
+      plugins: [localRelay()],
+      logLevel: "silent",
+      server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
+      optimizeDeps: { noDiscovery: true, include: [] },
+    });
+    try {
+      await dev.listen();
+      const address = dev.httpServer?.address();
+      if (!address || typeof address === "string")
+        throw new Error("missing server");
+      const base = `http://127.0.0.1:${address.port}`;
+      for (const variant of [`${managedFeed}#x`, `${managedFeed}?x`, feed])
+        expect((await send(base, variant)).status).toBe(502);
+      expect(
+        (
+          await fetch(
+            base + audioRelayRoute,
+            relayRequest({ feed: managedFeed, url: track }),
+          )
+        ).status,
+      ).toBe(502);
+      expect(managed).not.toHaveBeenCalled();
+      expect((await send(base, managedFeed)).status).toBe(200);
+      expect(managed).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+      await dev.close();
+    }
   });
 });

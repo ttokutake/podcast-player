@@ -11,6 +11,16 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+### Cloud 開発時のヤング日経
+
+信頼できる管理 HTTPS プロキシが公開宛先に制限する環境でのみ、curl 8.7 以上を用意し、次のように起動できます。
+
+```sh
+PODCAST_MANAGED_YOUNG=1 pnpm dev --host localhost --port 3000 --strictPort
+```
+
+対象は `https://www.radionikkei.jp/podcast/young/rss.xml` に完全一致するフィード中継のみです。毎回公開 IPv4 を検査し、プロキシがホスト名を再解決するため、接続 IP の固定はできません。転送は追跡せず、プロキシ未使用時や検証失敗時には応答を破棄します。音声・プレビュー・本番 Worker には適用しません。
+
 ## 本番 Workers Builds の設定照合
 
 対象アカウントで `Workers Metadata Read-Only` を持つトークンを `CLOUDFLARE_API_TOKEN`、アカウント ID を `CLOUDFLARE_ACCOUNT_ID`、本番の `podcast-player` の Worker tag を `CLOUDFLARE_WORKER_TAG` に設定します。
