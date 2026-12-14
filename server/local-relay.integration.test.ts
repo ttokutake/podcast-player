@@ -59,7 +59,7 @@ function audioRequest(url = track, headers: Record<string, string> = {}) {
 }
 
 beforeAll(async () => {
-  vi.stubEnv("PODCAST_MANAGED_YOUNG", "0");
+  vi.stubEnv("PODCAST_PROXY_FEEDS", undefined);
   server = await createServer({
     configFile: false,
     plugins: [localRelay()],
@@ -187,7 +187,9 @@ describe("local podcast relay", () => {
 
 describe("managed feed routing", () => {
   it("uses the opt-in only for the exact feed and never for audio", async () => {
-    const { managedFeed, fetchManagedFeed } = await import("./managed-feed");
+    const managedFeed = "https://www.example.org/feed.xml?id=1";
+    const other = "https://other.example.org/rss";
+    const { fetchManagedFeed } = await import("./managed-feed");
     const managed = vi.mocked(fetchManagedFeed);
     managed.mockResolvedValue({
       body: Buffer.from("<rss/>"),
@@ -197,7 +199,7 @@ describe("managed feed routing", () => {
     const send = (url: string, feed: string) =>
       fetch(url + feedRelayRoute, relayRequest({ feed }));
     expect((await send(origin, managedFeed)).status).toBe(502);
-    vi.stubEnv("PODCAST_MANAGED_YOUNG", "1");
+    vi.stubEnv("PODCAST_PROXY_FEEDS", [managedFeed, other].join("\n"));
     const dev = await createServer({
       configFile: false,
       plugins: [localRelay()],
@@ -211,7 +213,14 @@ describe("managed feed routing", () => {
       if (!address || typeof address === "string")
         throw new Error("missing server");
       const base = `http://127.0.0.1:${address.port}`;
-      for (const variant of [`${managedFeed}#x`, `${managedFeed}?x`, feed])
+      for (const variant of [
+        `${managedFeed}#x`,
+        `${managedFeed}?x`,
+        managedFeed.replace("www", "sub"),
+        managedFeed.replace("feed", "Feed"),
+        managedFeed.replace("id=1", "id=2"),
+        feed,
+      ])
         expect((await send(base, variant)).status).toBe(502);
       expect(
         (
@@ -223,7 +232,11 @@ describe("managed feed routing", () => {
       ).toBe(502);
       expect(managed).not.toHaveBeenCalled();
       expect((await send(base, managedFeed)).status).toBe(200);
-      expect(managed).toHaveBeenCalledTimes(1);
+      expect((await send(base, other)).status).toBe(200);
+      expect(managed.mock.calls.map(([url]) => url.href)).toEqual([
+        managedFeed,
+        other,
+      ]);
     } finally {
       vi.unstubAllEnvs();
       await dev.close();
