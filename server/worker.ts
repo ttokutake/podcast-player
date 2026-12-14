@@ -3,6 +3,7 @@ import {
   audioRelayRoute,
   feedRelayRoute,
   feedSourceHeader,
+  hasPartialAudioRange,
 } from "../src/audio-relay-route";
 import { relayDestination as destination } from "./relay-destination";
 import {
@@ -227,6 +228,7 @@ export default {
         response.status !== 200 ||
         !response.body ||
         (!type?.startsWith("audio/") && type !== "application/octet-stream") ||
+        hasPartialAudioRange(response.headers.get("content-range")) ||
         length > audioLimit
       ) {
         await response.body?.cancel();

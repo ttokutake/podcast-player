@@ -90,6 +90,47 @@ describe("audio download and cache integration", () => {
     expect(fetchAudio).not.toHaveBeenCalled();
   });
 
+  it.each(["bytes 0-2/*", "bytes 0-2/3", "invalid"])(
+    "keeps cached audio without evidence of truncation (%s)",
+    async (range) => {
+      const response = audioResponse();
+      response.headers.set("content-range", range);
+      stored.set(key(one.id), response);
+      await manager()([one]);
+      expect(fetchAudio).not.toHaveBeenCalled();
+      expect(statuses.get(one.id)?.status).toBe("ready");
+    },
+  );
+
+  it("replaces a partial cache entry only after a complete download", async () => {
+    const partial = audioResponse();
+    partial.headers.set("content-range", "bytes 0-2/9");
+    stored.set(key(one.id), partial);
+    fetchAudio.mockResolvedValueOnce(audioResponse());
+    await manager()([one]);
+    expect(fetchAudio).toHaveBeenCalledOnce();
+    expect(stored.get(key(one.id))?.headers.has("content-range")).toBe(false);
+    expect(statuses.get(one.id)?.status).toBe("ready");
+  });
+
+  it("falls back to a complete relay response after a partial direct 200", async () => {
+    const episode = {
+      ...one,
+      id: episodeId("https://podcast.example.org/feed.xml", one.id),
+    };
+    const partial = audioResponse();
+    partial.headers.set("content-range", "bytes 1-3/4");
+    const full = audioResponse();
+    full.headers.set("content-range", "bytes 0-2/3");
+    fetchAudio.mockResolvedValueOnce(partial).mockResolvedValueOnce(full);
+    await manager()([episode]);
+    expect(fetchAudio).toHaveBeenCalledTimes(2);
+    expect(statuses.get(episode.id)?.status).toBe("ready");
+    expect(stored.get(key(episode.id))?.headers.get("content-range")).toBe(
+      "bytes 0-2/3",
+    );
+  });
+
   it.each([404, 206])(
     "reports an HTTP %s response as a failed download",
     async (status) => {

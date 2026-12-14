@@ -13,3 +13,19 @@ export function relayRequest(body: { feed: string; url?: string }) {
     body: JSON.stringify(body),
   };
 }
+
+// A 200 response can still identify a missing prefix or suffix.
+// An absent or ambiguous range alone cannot prove truncation.
+export function hasPartialAudioRange(range: string | null | undefined) {
+  if (!range) return false;
+  const match = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(range.trim());
+  if (!match) return false;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (!Number.isSafeInteger(end) || start > end) return false;
+  if (match[3] === "*") return start > 0;
+  const total = Number(match[3]);
+  return (
+    Number.isSafeInteger(total) && end < total && (start > 0 || end + 1 < total)
+  );
+}

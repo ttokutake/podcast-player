@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 const size = 16000 * 24 * 2;
-const wave = Buffer.alloc(44 + size);
+export const wave = Buffer.alloc(44 + size);
 wave.write("RIFF", 0);
 wave.writeUInt32LE(wave.length - 8, 4);
 wave.write("WAVEfmt ", 8);
