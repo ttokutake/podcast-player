@@ -11,7 +11,7 @@ import {
 } from "../src/audio-relay-route.ts";
 import { feedListsAudio } from "./local-rss.ts";
 import { fetchPublic } from "./local-upstream.ts";
-import { fetchManagedFeed, managedFeed } from "./managed-feed.ts";
+import { fetchManagedFeed, managedFeeds } from "./managed-feed.ts";
 import { relayDestination } from "./relay-destination.ts";
 import {
   audioLimit,
@@ -113,7 +113,7 @@ async function relay(
   request: IncomingMessage,
   response: ServerResponse,
   wantsAudio: boolean,
-  managed: boolean,
+  managed: ReadonlyMap<string, URL>,
 ) {
   const host = request.headers.host ?? "";
   const site = request.headers["sec-fetch-site"];
@@ -145,7 +145,7 @@ async function relay(
   }
 
   const ownHost = new URL(`http://${host}`).hostname;
-  let useManaged = false;
+  let allowed: URL | undefined;
   let feed: URL;
   let audio: URL | undefined;
   try {
@@ -161,11 +161,8 @@ async function relay(
       throw new Error("A feed URL is required.");
     }
     feed = relayDestination(input.feed, ownHost);
-    useManaged =
-      managed &&
-      !wantsAudio &&
-      input.feed === managedFeed &&
-      feed.href === managedFeed;
+    if (!wantsAudio && input.feed === feed.href)
+      allowed = managed.get(input.feed);
     if (wantsAudio) {
       if (!("url" in input) || typeof input.url !== "string") {
         throw new Error("An audio URL is required.");
@@ -183,8 +180,8 @@ async function relay(
   });
   try {
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
-    const { body, url } = useManaged
-      ? await fetchManagedFeed(signal)
+    const { body, url } = allowed
+      ? await fetchManagedFeed(allowed, signal)
       : await loadFeed(feed, ownHost, signal);
     if (!audio) {
       response
@@ -214,7 +211,10 @@ async function relay(
   }
 }
 
-function attachRelay(server: { middlewares: Connect.Server }, managed = false) {
+function attachRelay(
+  server: { middlewares: Connect.Server },
+  managed = managedFeeds(),
+) {
   server.middlewares.use((request, response, next) => {
     if (request.url !== feedRelayRoute && request.url !== audioRelayRoute)
       return next();
@@ -226,7 +226,7 @@ export function localRelay(): Plugin {
   return {
     name: "local-podcast-relay",
     configureServer(server) {
-      attachRelay(server, process.env.PODCAST_MANAGED_YOUNG === "1");
+      attachRelay(server, managedFeeds(process.env.PODCAST_PROXY_FEEDS));
     },
     configurePreviewServer: attachRelay,
   };
