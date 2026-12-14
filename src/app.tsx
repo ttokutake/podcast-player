@@ -1,5 +1,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { type Episode, movePlaylistEpisode, type Show } from "./catalog";
+import {
+  type Episode,
+  findEpisode,
+  movePlaylistEpisode,
+  type Show,
+} from "./catalog";
 import { DeleteDialog } from "./delete-dialog";
 import { isCellularConnection } from "./download-network";
 import { requestDownloadPersistence, useEpisodeDownloads } from "./downloads";
@@ -49,8 +54,43 @@ export function App() {
     setPlayerExpanded(false);
   }
 
-  const downloads = useEpisodeDownloads(playlist, shows);
+  const { downloads, canReuse } = useEpisodeDownloads(playlist, shows);
   const player = usePlayback(shows, playlist, downloads, library.savePlaylist);
+
+  function addEpisode(item: Episode) {
+    const next = [...playlist, { ...item, downloadReleased: false }];
+    const saved = library.savePlaylist(next);
+    if (saved) {
+      player.playlistChanged(next);
+      requestDownloadPersistence();
+    }
+    notify(
+      saved
+        ? "プレイリストに追加しました。"
+        : "プレイリストへの追加を保存できませんでした。",
+    );
+  }
+
+  // Resolve cellular additions in order against the latest playlist.
+  const [checks, setChecks] = useState<string[]>([]);
+  const checking = checks[0];
+  const finishCheck = useEffectEvent((id: string, available: boolean) => {
+    setChecks((ids) => ids.slice(1));
+    const item = findEpisode(shows, id)?.episode;
+    if (!item || playlist.some((entry) => entry.id === id)) return;
+    if (available) addEpisode(item);
+    else notify("WiFiに接続してください");
+  });
+  useEffect(() => {
+    if (!checking) return;
+    let active = true;
+    void canReuse(checking).then((available) => {
+      if (active) finishCheck(checking, available);
+    });
+    return () => {
+      active = false;
+    };
+  }, [checking, canReuse]);
 
   function removeShow(show: Show) {
     const next = library.removeShow(show, player.getSavedPlayback());
@@ -122,20 +162,12 @@ export function App() {
             return;
           }
           if (isCellularConnection()) {
-            notify("WiFiに接続してください");
+            setChecks((ids) =>
+              ids.includes(item.id) ? ids : [...ids, item.id],
+            );
             return;
           }
-          const next = [...playlist, { ...item, downloadReleased: false }];
-          const saved = library.savePlaylist(next);
-          if (saved) {
-            player.playlistChanged(next);
-            requestDownloadPersistence();
-          }
-          notify(
-            saved
-              ? "プレイリストに追加しました。"
-              : "プレイリストへの追加を保存できませんでした。",
-          );
+          addEpisode(item);
         }}
         onTogglePlayed={() => {
           player.setEpisodePlayed(item.id, !played);

@@ -424,6 +424,7 @@ test("retains playlist audio on completion and removal, and reuses it offline", 
         exact: true,
       }),
     ).toHaveAttribute("data-played", "true");
+    await reportCellular(page);
     await page
       .getByRole("button", {
         name: "プレイリストに追加: 朝のエピソード",
@@ -441,15 +442,66 @@ test("retains playlist audio on completion and removal, and reuses it offline", 
   }
 });
 
-test("blocks playlist additions on a reported cellular connection", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
+async function reportCellular(page: Page) {
+  await page.evaluate(() => {
     Object.defineProperty(navigator, "connection", {
       value: Object.assign(new EventTarget(), { type: "cellular" }),
     });
   });
+}
+
+for (const condition of ["expired", "missing"] as const) {
+  test(`blocks re-adding ${condition} audio on cellular`, async ({ page }) => {
+    await serveTestAudio(page);
+    await openTestShow(page);
+    const add = page.getByRole("button", {
+      name: "プレイリストに追加: 朝のエピソード",
+    });
+    await add.click();
+    await page
+      .getByRole("button", { name: "プレイリスト", exact: true })
+      .click();
+    await expect(
+      page.getByRole("img", { name: "ダウンロード済み" }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "プレイリストから削除: 朝のエピソード" })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "削除", exact: true })
+      .click();
+    await page.getByRole("button", { name: "番組", exact: true }).click();
+    await page.evaluate(async (condition) => {
+      const cache = await caches.open("podcast-player:audio:v1");
+      const [key] = await cache.keys();
+      const id = new URL(key.url).searchParams.get("episode");
+      const storageKey = "podcast-player:audio-retention:v1";
+      const deadlines = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+      if (!id || !(deadlines[id] > Date.now()))
+        throw new Error("Expected retained audio");
+      if (condition === "missing") await cache.delete(key);
+      else
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify({ [id]: Date.now() - 1 }),
+        );
+    }, condition);
+    await reportCellular(page);
+    if (!(await add.isVisible())) await page.locator(".show-summary").click();
+    await add.click();
+    await expect(page.getByRole("status", { name: "操作結果" })).toHaveText(
+      "WiFiに接続してください",
+    );
+    await expect(add).toBeVisible();
+  });
+}
+
+test("blocks playlist additions on a reported cellular connection", async ({
+  page,
+}) => {
   await openTestShow(page);
+  await reportCellular(page);
   await page
     .getByRole("button", {
       name: "プレイリストに追加: 朝のエピソード",
