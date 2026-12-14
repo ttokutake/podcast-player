@@ -22,7 +22,7 @@ export function useEpisodeDownloads(
   useEffect(() => {
     void sync(playlist, shows);
   }, [playlist, shows, sync]);
-  return downloads;
+  return { downloads, canReuse: sync.canReuse };
 }
 
 let persistenceRequested = false;

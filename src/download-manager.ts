@@ -123,7 +123,7 @@ export function createDownloadManager(
     return sweep;
   }
 
-  return async function sync(playlist: PlaylistEpisode[], shows?: Show[]) {
+  async function sync(playlist: PlaylistEpisode[], shows?: Show[]) {
     const pending = playlist.filter((episode) => !episode.downloadReleased);
     desired = new Set(pending.map(({ id }) => id));
     registeredShows = shows;
@@ -192,5 +192,20 @@ export function createDownloadManager(
       changes.push(job.finished);
     }
     await Promise.all([ready, ...changes]);
-  };
+  }
+
+  async function canReuse(id: string) {
+    try {
+      const cache = await caches.open(cacheName);
+      const response = await cache.match(cacheKey(id));
+      const expiry = retention.read().get(id);
+      return (
+        response?.status === 200 && expiry !== undefined && expiry > Date.now()
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  return Object.assign(sync, { canReuse });
 }
