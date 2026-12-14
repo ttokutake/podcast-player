@@ -280,7 +280,40 @@ test("supports device media actions and saves position when leaving the page", a
   expect(pageHidePosition).toBeCloseTo(9.25, 1);
 });
 
-test("retains playlist audio on completion and removal, and reuses it offline", async ({
+test("plays a saved episode from a blob when the open app goes offline", async ({
+  page,
+  context,
+}) => {
+  await serveTestAudio(page);
+  await openTestShow(page);
+  await page
+    .getByRole("button", {
+      name: "プレイリストに追加: 夕方のエピソード",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(
+    page.getByRole("img", { name: "ダウンロード済み", exact: true }),
+  ).toBeVisible();
+
+  // Remove fixture responses before disconnecting so they cannot satisfy requests.
+  await page.unrouteAll({ behavior: "wait" });
+  await context.setOffline(true);
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await page
+    .getByRole("region", { name: "プレイリスト", exact: true })
+    .getByRole("button", { name: /^夕方のエピソード/ })
+    .click();
+  const media = page.locator("audio");
+  await expect(media).toHaveAttribute("src", /^blob:/);
+  const position = () =>
+    media.evaluate((audio: HTMLAudioElement) => audio.currentTime);
+  const start = await position();
+  await expect.poll(position).toBeGreaterThan(start + 0.5);
+});
+
+test("retains playlist audio on completion and removal when the audio origin is unavailable", async ({
   page,
 }) => {
   await serveTestAudio(page);
