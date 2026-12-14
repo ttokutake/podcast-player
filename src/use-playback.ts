@@ -223,8 +223,24 @@ export function usePlayback(
     if (media) seekTo(media.currentTime + seconds);
   }
 
+  function isCurrentSource(media: HTMLAudioElement) {
+    return (
+      media === audio.current && audioSource && media.currentSrc === audioSource
+    );
+  }
+
+  function durationChanged(media: HTMLAudioElement) {
+    if (
+      !isCurrentSource(media) ||
+      !episode ||
+      loadedEpisode.current !== episode.id
+    )
+      return;
+    if (Number.isFinite(media.duration)) setDuration(media.duration);
+  }
+
   function loadMetadata(media: HTMLAudioElement) {
-    if (!episode) return;
+    if (!episode || !isCurrentSource(media)) return;
     const length = Number.isFinite(media.duration) ? media.duration : 0;
     const savedPosition = clampPosition(
       current.current.episodes[episode.id]?.position ?? 0,
@@ -324,6 +340,7 @@ export function usePlayback(
     seekTo,
     skip,
     loadMetadata,
+    durationChanged,
     remember,
     play: () => setPlaying(true),
     pause,

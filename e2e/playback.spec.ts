@@ -595,3 +595,49 @@ test("rejects partial ranges returned with HTTP 200 before caching", async ({
     ),
   ).toBe(0);
 });
+
+test("updates the seek limit when duration changes without seeking again", async ({
+  page,
+}) => {
+  await serveTestAudio(page);
+  await openTestShow(page);
+  const audio = page.locator("audio");
+  await audio.evaluate((media) => {
+    Object.defineProperty(media, "duration", { configurable: true, value: 12 });
+  });
+  await page.locator(".player-detail-toggle").click();
+  await page
+    .getByRole("button", { name: "プレイリストに追加: 朝のエピソード" })
+    .click();
+  const slider = page.getByRole("slider", { name: "再生位置" });
+  const total = page.locator(".times span").last();
+  await expect(slider).toHaveAttribute("max", "12");
+  await expect(total).toHaveText("0:00:12");
+  const forward = page.getByRole("button", { name: "10秒進む" });
+  await forward.click();
+  await expect(slider).toHaveValue("10");
+  await expect(audio).toHaveJSProperty("seeking", false);
+  await audio.evaluate((media) => {
+    const time = Object.getOwnPropertyDescriptor(
+      HTMLMediaElement.prototype,
+      "currentTime",
+    );
+    Object.defineProperty(media, "currentTime", {
+      configurable: true,
+      get: time?.get,
+      set: () => {
+        media.setAttribute("data-unexpected-seek", "true");
+      },
+    });
+    Reflect.deleteProperty(media, "duration");
+    media.dispatchEvent(new Event("durationchange"));
+  });
+  await expect(total).toHaveText("0:00:24");
+  await expect(slider).toHaveAttribute("max", "24");
+  await expect(audio).not.toHaveAttribute("data-unexpected-seek", "true");
+  await audio.evaluate((media) => Reflect.deleteProperty(media, "currentTime"));
+  await expect(slider).toHaveValue("10");
+  await forward.click();
+  await expect(slider).toHaveValue("20");
+  await expect(audio).toHaveJSProperty("currentTime", 20);
+});

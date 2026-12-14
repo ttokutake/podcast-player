@@ -156,6 +156,9 @@ export function Player({
         onLoadedMetadata={({ currentTarget }) =>
           player.loadMetadata(currentTarget)
         }
+        onDurationChange={({ currentTarget }) =>
+          player.durationChanged(currentTarget)
+        }
         onTimeUpdate={({ currentTarget }) =>
           player.remember(currentTarget.currentTime)
         }
