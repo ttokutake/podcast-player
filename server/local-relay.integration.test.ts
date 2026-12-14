@@ -148,6 +148,20 @@ describe("local podcast relay", () => {
     },
   );
 
+  it("rejects partial ranges even on HTTP 200", async () => {
+    upstream
+      .mockResolvedValueOnce(
+        publicResponse(redirectedFeed, feedBody(relativeEnclosure)),
+      )
+      .mockResolvedValueOnce(
+        publicResponse(track, sampleBytes, {
+          "content-type": "audio/mpeg",
+          "content-range": "bytes 0-2/100",
+        }),
+      );
+    expect((await audioRequest()).status).toBe(502);
+  });
+
   it("rejects audio beyond the transfer size limit", async () => {
     upstream
       .mockResolvedValueOnce(

@@ -1,4 +1,8 @@
-import { audioRelayRoute, relayRequest } from "./audio-relay-route";
+import {
+  audioRelayRoute,
+  hasPartialAudioRange,
+  relayRequest,
+} from "./audio-relay-route";
 import { createAudioRetention } from "./audio-retention";
 import {
   episodeBelongsToShow,
@@ -22,6 +26,13 @@ function cacheKey(id: string) {
   return url.href;
 }
 
+function completeAudio(response: Response) {
+  return (
+    response.status === 200 &&
+    !hasPartialAudioRange(response.headers.get("content-range"))
+  );
+}
+
 async function fetchAudio(episode: PlaylistEpisode, signal: AbortSignal) {
   const url = episode.audioUrl;
   const options = {
@@ -32,7 +43,7 @@ async function fetchAudio(episode: PlaylistEpisode, signal: AbortSignal) {
   } as const;
   try {
     const response = await fetch(url, options);
-    if (response.status === 200) return response;
+    if (completeAudio(response)) return response;
     await response.body?.cancel();
   } catch (error) {
     if (signal.aborted) throw error;
@@ -53,10 +64,10 @@ async function getAudio(episode: PlaylistEpisode, signal: AbortSignal) {
   const cache = await caches.open(cacheName);
   const key = cacheKey(episode.id);
   let response = await cache.match(key);
-  if (!response) {
+  if (!response || !completeAudio(response)) {
     await withDownloadConnection(signal, async (downloadSignal) => {
       const source = await fetchAudio(episode, downloadSignal);
-      if (source.status !== 200) {
+      if (!completeAudio(source)) {
         await source.body?.cancel();
         throw new Error("A full audio response was unavailable.");
       }
@@ -65,7 +76,8 @@ async function getAudio(episode: PlaylistEpisode, signal: AbortSignal) {
     });
     response = await cache.match(key);
   }
-  if (!response) throw new Error("The saved audio was unavailable.");
+  if (!response || !completeAudio(response))
+    throw new Error("The saved audio was unavailable.");
   return response.blob();
 }
 
@@ -200,7 +212,9 @@ export function createDownloadManager(
       const response = await cache.match(cacheKey(id));
       const expiry = retention.read().get(id);
       return (
-        response?.status === 200 && expiry !== undefined && expiry > Date.now()
+        Boolean(response && completeAudio(response)) &&
+        expiry !== undefined &&
+        expiry > Date.now()
       );
     } catch {
       return false;

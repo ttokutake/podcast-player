@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { serveTestAudio } from "./audio-fixture";
+import { serveTestAudio, wave } from "./audio-fixture";
 
 async function openTestShow(page: Page) {
   await page.route("**/test-show.xml", (route) =>
@@ -565,4 +565,33 @@ test("closes the player when the selected episode is removed while paused", asyn
     page.getByRole("button", { name: "新着", exact: true }),
   ).toBeVisible();
   await expect(player).toHaveCount(0);
+});
+
+test("rejects partial ranges returned with HTTP 200 before caching", async ({
+  page,
+}) => {
+  const partial = {
+    status: 200,
+    headers: {
+      "content-range": `bytes 0-${wave.length - 1}/${wave.length * 2}`,
+    },
+    contentType: "audio/wav",
+    body: wave,
+  };
+  await page.route("**/test-audio.wav", (route) => route.fulfill(partial));
+  await page.route("**/api/podcast-audio", (route) => route.fulfill(partial));
+  await openTestShow(page);
+  await page
+    .getByRole("button", { name: "プレイリストに追加: 朝のエピソード" })
+    .click();
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(
+    page.getByRole("img", { name: "ダウンロードできませんでした" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      async () =>
+        (await (await caches.open("podcast-player:audio:v1")).keys()).length,
+    ),
+  ).toBe(0);
 });

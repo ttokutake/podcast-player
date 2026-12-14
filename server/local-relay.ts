@@ -7,6 +7,7 @@ import {
   audioRelayRoute,
   feedRelayRoute,
   feedSourceHeader,
+  hasPartialAudioRange,
 } from "../src/audio-relay-route.ts";
 import { feedListsAudio } from "./local-rss.ts";
 import { fetchPublic } from "./local-upstream.ts";
@@ -65,6 +66,7 @@ async function streamAudio(
     const length = media.headers["content-length"];
     if (
       media.statusCode !== 200 ||
+      hasPartialAudioRange(media.headers["content-range"]) ||
       !uncompressed(media) ||
       (!type?.startsWith("audio/") && type !== "application/octet-stream")
     ) {

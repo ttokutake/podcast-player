@@ -111,6 +111,7 @@ describe("public audio relay", () => {
 
   it.each([
     [{ "content-type": "text/html" }, 502],
+    [{ "content-type": "audio/mpeg", "content-range": "bytes 0-7/16" }, 502],
     [{ "content-type": "audio/mpeg", "content-length": "536870913" }, 413],
   ] as const)(
     "rejects an unusable audio response (%o)",
