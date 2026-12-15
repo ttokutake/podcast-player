@@ -9,7 +9,7 @@
 | `catalog.ts`                                                | 新着の抽出、プレイリストの並べ替え、番組削除時の状態計算。新着の期間判定には呼び出し元から現在時刻を渡す。                 |
 | `use-library.ts`、`feeds.ts`                                | 購読と更新を管理し、RSSを正規化した番組データに変換する。更新時は登録URLを保ち、既存のエピソードIDが変わるのを防ぐ。       |
 | `playback-rules.ts`、`use-playback.ts`                      | シークと連続再生の計算、音声要素の操作、再生位置の更新。選択中の項目が削除されたら、連続再生の位置と音声ソースも解除する。 |
-| `download-manager.ts`、`audio-retention.ts`、`downloads.ts` | プレイリストと音声キャッシュを同期する。再生完了後は10分保持し、手動削除時は書き込み完了を待って消去する。                 |
+| `download-manager.ts`、`audio-retention.ts`、`downloads.ts` | プレイリストと音声キャッシュを同期する。再生完了後は30分保持し、手動削除時は書き込み完了を待って消去する。                 |
 | `use-media-session.ts`                                      | 端末のメディア操作とプレイヤーをつなぎ、OSに曲名と再生状態を伝える。                                                       |
 | `app.tsx`、`library-views.tsx`、`player.tsx`                | 画面と操作をつなぐ。番組のエピソード行は展開時だけ描画し、ミニプレイヤーと詳細画面は同じ音声要素を共有する。               |
 
