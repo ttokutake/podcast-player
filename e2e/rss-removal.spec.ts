@@ -74,7 +74,7 @@ test("a playing snapshot survives RSS failure, removal, reload and completion", 
   await page.getByRole("button", { name: "一時停止", exact: true }).click();
   const id = (await state()).episodeId;
   await expect
-    .poll(async () => (await state()).episodes[id].position)
+    .poll(async () => (await state()).episodes[id]?.position ?? 0)
     .toBeGreaterThan(before);
   await page.route("**/old.wav", (r) => r.fulfill({ status: 404 }));
   await page.route("**/api/podcast-audio", (r) => r.fulfill({ status: 422 }));
