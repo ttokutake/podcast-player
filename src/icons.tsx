@@ -19,7 +19,7 @@ type IconName =
   | "playlist-added"
   | "spinner"
   | "retry"
-  | "download-ready"
+  | "warning"
   | "download-error";
 
 export function Icon({ name }: { name: IconName }) {
@@ -102,7 +102,7 @@ export function Icon({ name }: { name: IconName }) {
         </>
       )}
       {name === "retry" && <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />}
-      {name === "download-ready" && <path d="m7 9 3 3 6-6M4 15v4h16v-4" />}
+      {name === "warning" && <path d="M12 3 1.5 21h21L12 3Zm0 6v5m0 3h.01" />}
       {name === "download-error" && <path d="M12 7v5m0 3h.01M4 15v4h16v-4" />}
     </svg>
   );

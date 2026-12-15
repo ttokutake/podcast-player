@@ -419,15 +419,36 @@ details[open] .show-summary::before {
   background: var(--green);
   color: white;
 }
-.download-state {
+.playlist-cover {
   display: grid;
   place-items: center;
-  min-block-size: 2rem;
-  color: var(--muted);
+  pointer-events: none;
+}
+.playlist-cover > * {
+  grid-area: 1 / 1;
+}
+.cover:has(+ .downloading) {
+  opacity: 0.35;
+}
+.download-state {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: white;
+  color: var(--green);
+}
+.download-state.failed {
+  background: var(--danger);
+  color: white;
+  box-shadow: 0 0 0 2px white;
 }
 .download-state .icon {
   inline-size: 1.25rem;
   block-size: 1.25rem;
+  stroke-width: 2.25;
 }
 .episode-action.downloading {
   opacity: 1;
@@ -657,8 +678,14 @@ input[type="range"] {
   box-shadow: 0 0.2rem 0.65rem #182d2440;
 }
 
+.playlist .episode-actions {
+  grid-template-columns: 44px;
+}
+.playlist .episode-row {
+  grid-template-columns: minmax(0, 1fr) 44px;
+}
 .playlist .episode-row:has(.reorder-handle) {
-  grid-template-columns: 44px minmax(0, 1fr) 88px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
 }
 .reorder-handle {
   align-self: center;

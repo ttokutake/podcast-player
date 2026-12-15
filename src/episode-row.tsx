@@ -42,6 +42,9 @@ export function EpisodeRow({
   onMove,
   onTogglePlayed,
 }: Props) {
+  const labelId = useId();
+  const statusId = useId();
+  const status = canAdd ? undefined : download;
   const [dragging, setDragging] = useState(false);
   const dropMarker = useRef<HTMLElement>(null);
   useEffect(
@@ -148,10 +151,28 @@ export function EpisodeRow({
         className="episode"
         type="button"
         aria-pressed={selected}
+        aria-labelledby={status ? labelId : undefined}
+        aria-describedby={status ? statusId : undefined}
         onClick={onSelect}
       >
-        <Cover title={artworkTitle} url={artworkUrl} />
-        <span className="episode-text">
+        {status ? (
+          <span
+            className="playlist-cover"
+            id={statusId}
+            role="img"
+            aria-label={downloadLabels[status]}
+          >
+            <Cover title={artworkTitle} url={artworkUrl} />
+            {status !== "ready" && (
+              <span className={`download-state ${status}`}>
+                <Icon name={status === "downloading" ? "spinner" : "warning"} />
+              </span>
+            )}
+          </span>
+        ) : (
+          <Cover title={artworkTitle} url={artworkUrl} />
+        )}
+        <span className="episode-text" id={labelId}>
           {playing && (
             <span className="playing-label" aria-hidden="true">
               再生中
@@ -199,28 +220,6 @@ export function EpisodeRow({
             onRemove={onPlaylistChange}
             onRedownload={onRedownload}
           />
-        )}
-        {!canAdd && download && (
-          <span
-            className={
-              download === "downloading"
-                ? "download-state downloading"
-                : "download-state"
-            }
-            role="img"
-            aria-label={downloadLabels[download]}
-            title={downloadLabels[download]}
-          >
-            <Icon
-              name={
-                download === "downloading"
-                  ? "spinner"
-                  : download === "ready"
-                    ? "download-ready"
-                    : "download-error"
-              }
-            />
-          </span>
         )}
         {canAdd && (
           <button
