@@ -322,7 +322,7 @@ export function Player({
         <div className="error">
           <p role="alert">{error}</p>
           <button type="button" onClick={player.retryPlayback}>
-            再試行
+            保存音声を読み直す
           </button>
         </div>
       )}

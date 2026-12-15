@@ -289,7 +289,7 @@ test("removing a playing show clears its files and persists removal", async ({
     "残す番組 2",
   ]);
   await expect(
-    list.getByRole("button", { name: /^ダウンロード済み/ }),
+    list.getByRole("img", { name: "ダウンロード済み", exact: true }),
   ).toHaveCount(2);
   await list.getByRole("button", { name: /^削除対象 1/ }).click();
   await expect(
@@ -368,7 +368,7 @@ test("resumes the playlist after reload and closes the player at the end", async
   const list = page.getByRole("region", { name: "プレイリスト", exact: true });
   const player = page.getByRole("region", { name: "プレイヤー" });
   await expect(
-    list.getByRole("button", { name: /^ダウンロード済み/ }),
+    list.getByRole("img", { name: "ダウンロード済み", exact: true }),
   ).toHaveCount(4);
   const playing = player.getByRole("button", { name: "一時停止", exact: true });
   await list.getByRole("button", { name: /^連続再生 2/ }).click();
@@ -452,10 +452,10 @@ test("pauses the queue when the next episode could not be downloaded", async ({
   await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
   const list = page.getByRole("region", { name: "プレイリスト" });
   await expect(
-    list.getByRole("button", { name: /^ダウンロード済み/ }),
+    list.getByRole("img", { name: "ダウンロード済み", exact: true }),
   ).toHaveCount(1);
   await expect(
-    list.getByRole("button", { name: /^ダウンロードを再試行:/ }),
+    list.getByRole("img", { name: "ダウンロードできませんでした" }),
   ).toHaveCount(1);
   await list.getByRole("button", { name: /^取得できない話 2/ }).click();
   const player = page.getByRole("region", { name: "プレイヤー" });

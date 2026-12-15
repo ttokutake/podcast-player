@@ -412,16 +412,12 @@ details[open] .show-summary::before {
   inline-size: 1.25rem;
   block-size: 1.25rem;
 }
-.retry-download {
-  color: #993a17;
-  background: #ffecdc;
+.playlist-actions {
+  inline-size: min(15rem, calc(100vw - 1.5rem));
 }
 .delete-actions .refresh-confirm {
   background: var(--green);
   color: white;
-}
-button.download-state {
-  min-block-size: 44px;
 }
 .download-state {
   display: grid;

@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useId, useRef, useState } from "react";
 import type { Episode } from "./catalog";
 import {
   Cover,
@@ -193,43 +193,34 @@ export function EpisodeRow({
             />
           </button>
         ) : (
-          <button
-            className="episode-action"
-            type="button"
-            aria-label={`プレイリストから削除: ${item.title}`}
-            onClick={onPlaylistChange}
-          >
-            <Icon name="trash" />
-          </button>
+          <PlaylistActions
+            title={item.title}
+            download={download}
+            onRemove={onPlaylistChange}
+            onRedownload={onRedownload}
+          />
         )}
-        {!canAdd && download === "downloading" && (
+        {!canAdd && download && (
           <span
-            className="download-state downloading"
-            role="img"
-            aria-label={downloadLabels.downloading}
-            title={downloadLabels.downloading}
-          >
-            <Icon name="spinner" />
-          </span>
-        )}
-        {!canAdd && (download === "ready" || download === "failed") && (
-          <button
-            type="button"
             className={
-              download === "ready"
-                ? "episode-action download-state"
-                : "episode-action retry-download"
+              download === "downloading"
+                ? "download-state downloading"
+                : "download-state"
             }
-            aria-label={`${download === "ready" ? "ダウンロード済み・再ダウンロードを確認" : "ダウンロードを再試行"}: ${item.title}`}
-            title={
-              download === "ready"
-                ? "再ダウンロードを確認"
-                : "ダウンロードを再試行"
-            }
-            onClick={onRedownload}
+            role="img"
+            aria-label={downloadLabels[download]}
+            title={downloadLabels[download]}
           >
-            <Icon name={download === "ready" ? "download-ready" : "retry"} />
-          </button>
+            <Icon
+              name={
+                download === "downloading"
+                  ? "spinner"
+                  : download === "ready"
+                    ? "download-ready"
+                    : "download-error"
+              }
+            />
+          </span>
         )}
         {canAdd && (
           <button
@@ -244,5 +235,63 @@ export function EpisodeRow({
         )}
       </div>
     </li>
+  );
+}
+
+function PlaylistActions({
+  title,
+  download,
+  onRemove,
+  onRedownload,
+}: {
+  title: string;
+  download?: DownloadStatus;
+  onRemove: () => void;
+  onRedownload: () => void;
+}) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  function choose(action: () => void) {
+    actions.current?.hidePopover();
+    trigger.current?.focus();
+    action();
+  }
+  return (
+    <>
+      <button
+        ref={trigger}
+        className="episode-action"
+        type="button"
+        aria-label={`エピソードの操作: ${title}`}
+        popoverTarget={id}
+      >
+        <Icon name="more" />
+      </button>
+      <div
+        ref={actions}
+        id={id}
+        className="show-actions playlist-actions"
+        popover="auto"
+      >
+        <button
+          type="button"
+          disabled={!download || download === "downloading"}
+          onClick={() => choose(onRedownload)}
+        >
+          <Icon name="retry" />
+          音声を再ダウンロード
+        </button>
+        <button
+          type="button"
+          className="danger-action"
+          aria-label={`プレイリストから削除: ${title}`}
+          onClick={() => choose(onRemove)}
+        >
+          <Icon name="trash" />
+          プレイリストから削除
+        </button>
+      </div>
+    </>
   );
 }
