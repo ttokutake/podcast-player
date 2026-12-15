@@ -154,7 +154,7 @@ describe("audio download and cache integration", () => {
     },
   );
 
-  it("reuses retained audio, then fetches again after its one-hour expiry", async () => {
+  it("reuses retained audio, then fetches again after its ten-minute expiry", async () => {
     vi.useFakeTimers();
     let retention: string | null = null;
     vi.stubGlobal("localStorage", {
@@ -166,17 +166,19 @@ describe("audio download and cache integration", () => {
     fetchAudio.mockImplementation(async () => audioResponse());
     const sync = manager();
     await sync([one, two]);
-    await sync([{ ...one, downloadReleased: true }, two]);
+    sync.markCompleted(one.id);
+    await sync([two]);
     expect(stored.has(key(one.id))).toBe(true);
     expect(statuses.has(one.id)).toBe(false);
-    await vi.advanceTimersByTimeAsync(59 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(9 * 60 * 1000);
     const reopened = manager();
     await reopened([one, two]);
     expect(fetchAudio).toHaveBeenCalledTimes(2);
+    reopened.markCompleted(one.id);
     await reopened([two]);
     await vi.advanceTimersByTimeAsync(60 * 1000);
     expect(stored.has(key(one.id))).toBe(true);
-    await vi.advanceTimersByTimeAsync(59 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(9 * 60 * 1000);
     expect(stored.has(key(one.id))).toBe(false);
     expect(stored.has(key(two.id))).toBe(true);
     await reopened([one, two]);
@@ -188,15 +190,42 @@ describe("audio download and cache integration", () => {
     fetchAudio.mockImplementation(async () => audioResponse());
     const sync = manager();
     await sync([one, two]);
+    sync.markCompleted(one.id);
+    sync.markCompleted(two.id);
     await sync([]);
     const deadlines = JSON.parse(localStorage.getItem(retentionKey) ?? "{}");
     expect(deadlines).toEqual({
-      [one.id]: Date.now() + 3_600_000,
-      [two.id]: Date.now() + 3_600_000,
+      [one.id]: Date.now() + 600_000,
+      [two.id]: Date.now() + 600_000,
     });
     await manager()([one]);
     expect(JSON.parse(localStorage.getItem(retentionKey) ?? "{}")).toEqual({
       [two.id]: deadlines[two.id],
+    });
+    expect(fetchAudio).toHaveBeenCalledTimes(2);
+  });
+
+  it("expires only released audio at ten minutes and honors older deadlines", async () => {
+    vi.useFakeTimers();
+    const legacy = "previously-released";
+    const deadline = Date.now() + 3_600_000;
+    stored.set(key(legacy), audioResponse());
+    localStorage.setItem(retentionKey, JSON.stringify({ [legacy]: deadline }));
+    fetchAudio.mockImplementation(async () => audioResponse());
+    const sync = manager();
+    await sync([one, two]);
+    sync.markCompleted(one.id);
+    await sync([two]);
+    await vi.advanceTimersByTimeAsync(599_999);
+    expect(await sync.canReuse(one.id)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await sync.canReuse(one.id)).toBe(false);
+    expect(stored.has(key(one.id))).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stored.has(key(two.id))).toBe(true);
+    expect(await sync.canReuse(legacy)).toBe(true);
+    expect(JSON.parse(localStorage.getItem(retentionKey) ?? "{}")).toEqual({
+      [legacy]: deadline,
     });
     expect(fetchAudio).toHaveBeenCalledTimes(2);
   });
@@ -228,6 +257,7 @@ describe("audio download and cache integration", () => {
     fetchAudio.mockResolvedValueOnce(audioResponse());
     const sync = manager();
     await sync([episode], [show]);
+    sync.markCompleted(episode.id);
     await sync([], [show]);
     expect(stored.has(key(episode.id))).toBe(true);
     await sync([], []);
@@ -246,14 +276,16 @@ describe("audio download and cache integration", () => {
     fetchAudio.mockResolvedValueOnce(audioResponse());
     const sync = manager();
     await sync([one]);
+    sync.markCompleted(one.id);
     await sync([]);
-    await vi.advanceTimersByTimeAsync(3_599_999);
+    await vi.advanceTimersByTimeAsync(599_999);
     expect(stored.has(key(one.id))).toBe(true);
     await sync([one]);
     expect(statuses.get(one.id)?.status).toBe("ready");
     expect(fetchAudio).toHaveBeenCalledOnce();
+    sync.markCompleted(one.id);
     await sync([]);
-    await vi.advanceTimersByTimeAsync(3_600_000);
+    await vi.advanceTimersByTimeAsync(600_000);
     expect(stored.has(key(one.id))).toBe(false);
   });
 
@@ -340,29 +372,56 @@ describe("audio download and cache integration", () => {
     expect(statuses.size).toBe(0);
   });
 
-  it("waits for an in-flight cache write before deleting the file", async () => {
-    let finishWrite = () => {};
-    const gate = new Promise<void>((resolve) => {
-      finishWrite = resolve;
-    });
-    fetchAudio.mockResolvedValueOnce(audioResponse());
-    cache.put.mockImplementationOnce(async (request, response) => {
-      await gate;
-      stored.set(request, response);
-    });
+  it("discards a manual removal and downloads again on immediate re-add", async () => {
+    fetchAudio
+      .mockResolvedValueOnce(audioResponse())
+      .mockResolvedValueOnce(new Response("replacement"));
     const sync = manager();
-    const adding = sync([one]);
-    try {
-      await vi.waitFor(() => expect(cache.put).toHaveBeenCalledOnce());
-      const removing = sync([]);
-      finishWrite();
-      await Promise.all([adding, removing]);
-      expect(stored.size).toBe(0);
-      expect(statuses.size).toBe(0);
-    } finally {
-      finishWrite();
-    }
+    await sync([one]);
+    const removing = sync([]);
+    expect(await sync.canReuse(one.id)).toBe(false);
+    await Promise.all([removing, sync([one])]);
+    expect(fetchAudio).toHaveBeenCalledTimes(2);
+    expect(await stored.get(key(one.id))?.clone().text()).toBe("replacement");
+    await sync([]);
+    expect(stored.size).toBe(0);
   });
+
+  it.each([false, true])(
+    "serializes removal after a pending write (re-add: %s)",
+    async (readd) => {
+      let finishWrite = () => {};
+      const gate = new Promise<void>((resolve) => {
+        finishWrite = resolve;
+      });
+      fetchAudio.mockResolvedValueOnce(audioResponse());
+      cache.put.mockImplementationOnce(async (request, response) => {
+        await gate;
+        stored.set(request, response);
+      });
+      const sync = manager();
+      const adding = sync([one]);
+      try {
+        await vi.waitFor(() => expect(cache.put).toHaveBeenCalledOnce());
+        const removing = sync([]);
+        fetchAudio.mockResolvedValueOnce(new Response("replacement"));
+        const replacement = readd ? sync([one]) : undefined;
+        finishWrite();
+        await Promise.all([adding, removing, replacement]);
+        if (readd) {
+          expect(await stored.get(key(one.id))?.clone().text()).toBe(
+            "replacement",
+          );
+          expect(statuses.get(one.id)?.status).toBe("ready");
+          return;
+        }
+        expect(stored.size).toBe(0);
+        expect(statuses.size).toBe(0);
+      } finally {
+        finishWrite();
+      }
+    },
+  );
 });
 
 describe("saved audio size", () => {

@@ -54,11 +54,15 @@ export function App() {
     setPlayerExpanded(false);
   }
 
-  const { downloads, canReuse, redownload } = useEpisodeDownloads(
-    playlist,
+  const { downloads, canReuse, redownload, markCompleted } =
+    useEpisodeDownloads(playlist, shows);
+  const player = usePlayback(
     shows,
+    playlist,
+    downloads,
+    library.savePlaylist,
+    markCompleted,
   );
-  const player = usePlayback(shows, playlist, downloads, library.savePlaylist);
 
   function addEpisode(item: Episode) {
     const next = [...playlist, { ...item, downloadReleased: false }];

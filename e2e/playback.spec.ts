@@ -280,7 +280,7 @@ test("supports device media actions and saves position when leaving the page", a
   expect(pageHidePosition).toBeCloseTo(9.25, 1);
 });
 
-test("retains playlist audio on completion and removal, and reuses it offline", async ({
+test("retains completed audio for cellular reuse but deletes manually removed audio", async ({
   page,
 }) => {
   await serveTestAudio(page);
@@ -397,7 +397,7 @@ test("retains playlist audio on completion and removal, and reuses it offline", 
       .getByRole("button", { name: "削除", exact: true })
       .click();
     await expect(player).toHaveCount(0);
-    await expect.poll(savedCount).toBe(2);
+    await expect.poll(savedCount).toBe(1);
     const playback = await savedPlayback();
     expect(playback.episodeId).toBe("");
     expect(playback.episodes).toEqual({
@@ -412,7 +412,7 @@ test("retains playlist audio on completion and removal, and reuses it offline", 
     await expect(page.getByRole("img", { name: /ダウンロード/ })).toHaveCount(
       0,
     );
-    await expect.poll(savedCount).toBe(2);
+    await expect.poll(savedCount).toBe(1);
     await page.getByRole("button", { name: "新着", exact: true }).click();
     const latest = page.getByRole("region", { name: "新着エピソード" });
     await expect(latest.locator("li strong")).toHaveText(["夕方のエピソード"]);
@@ -425,6 +425,12 @@ test("retains playlist audio on completion and removal, and reuses it offline", 
       }),
     ).toHaveAttribute("data-played", "true");
     await reportCellular(page);
+    await page
+      .getByRole("button", { name: "プレイリストに追加: 夕方のエピソード" })
+      .click();
+    await expect(page.getByRole("status", { name: "操作結果" })).toHaveText(
+      "WiFiに接続してください",
+    );
     await page
       .getByRole("button", {
         name: "プレイリストに追加: 朝のエピソード",
@@ -464,13 +470,11 @@ for (const condition of ["expired", "missing"] as const) {
     await expect(
       page.getByRole("img", { name: "ダウンロード済み" }),
     ).toBeVisible();
-    await page
-      .getByRole("button", { name: "プレイリストから削除: 朝のエピソード" })
-      .click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "削除", exact: true })
-      .click();
+    await page.getByRole("button", { name: "再生", exact: true }).click();
+    await page.locator("audio").evaluate((audio: HTMLAudioElement) => {
+      audio.currentTime = audio.duration - 0.1;
+    });
+    await expect(page.locator("audio")).toHaveCount(0);
     await page.getByRole("button", { name: "番組", exact: true }).click();
     await page.evaluate(async (condition) => {
       const cache = await caches.open("podcast-player:audio:v1");

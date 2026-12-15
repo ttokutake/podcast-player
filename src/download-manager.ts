@@ -21,6 +21,7 @@ type Job = {
   controller: AbortController;
   finished: Promise<void>;
   ready: boolean;
+  completed?: boolean;
 };
 
 function cacheKey(id: string) {
@@ -183,12 +184,14 @@ export function createDownloadManager(
       if (desired.has(id)) continue;
       job.controller.abort();
       jobs.delete(id);
-      if (job.ready && hasShow(id)) retention.retain(id);
+      const retain = job.completed && job.ready && hasShow(id);
+      if (retain) retention.retain(id);
+      else retention.forget(id);
       // Wait for an unfinished cache write before discarding its file.
       const removal = job.finished.then(async () => {
         try {
           const cache = await caches.open(cacheName);
-          if (!job.ready || !hasShow(id)) {
+          if (!retain || !hasShow(id)) {
             await cache.delete(cacheKey(id));
             retention.forget(id);
           }
@@ -276,5 +279,10 @@ export function createDownloadManager(
     return job.finished;
   }
 
-  return Object.assign(sync, { canReuse, redownload });
+  function markCompleted(id: string) {
+    const job = jobs.get(id);
+    if (job?.ready) job.completed = true;
+  }
+
+  return Object.assign(sync, { canReuse, redownload, markCompleted });
 }

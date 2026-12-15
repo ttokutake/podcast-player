@@ -16,6 +16,7 @@ export function usePlayback(
   playlist: PlaylistEpisode[],
   downloads: ReadonlyMap<string, Download>,
   savePlaylist: (next: PlaylistEpisode[]) => boolean,
+  markCompleted: (id: string) => void,
 ) {
   const [saved, setSaved] = useState(readPlayback);
   const current = useRef(saved);
@@ -274,7 +275,10 @@ export function usePlayback(
     nextPlaylistIndex.current = index !== null && next ? index + 1 : null;
     if (selectedItem) {
       const remaining = playlist.filter(({ id }) => id !== episode.id);
-      if (savePlaylist(remaining)) playlistChanged(remaining);
+      if (savePlaylist(remaining)) {
+        markCompleted(episode.id);
+        playlistChanged(remaining);
+      }
     }
     if (next) {
       loadEpisode(next);
