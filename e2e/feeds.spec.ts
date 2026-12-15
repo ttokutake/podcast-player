@@ -476,6 +476,43 @@ test("pauses the queue when the next episode could not be downloaded", async ({
 });
 
 test.describe("mobile layout", () => {
+  test("sorts shows by Japanese title and preserves subscription order for ties", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 720 });
+    const titles = ["ラジオ日和", "あさの便り", "かぜの音", "あさの便り"];
+    await page.goto("/");
+    const urls = titles.map(
+      (_, i) => new URL(`/order-${i}.xml`, page.url()).href,
+    );
+    for (const [i, title] of titles.entries()) {
+      await page.route(urls[i], (route) =>
+        route.fulfill({
+          contentType: "application/rss+xml",
+          body: feed(title, [i + 1]),
+        }),
+      );
+    }
+    await page.locator(".feed-panel summary").click();
+    await page
+      .getByLabel("RSSフィードのURL", { exact: true })
+      .fill(urls.join("\n"));
+    await page.getByRole("button", { name: "登録", exact: true }).click();
+    const cards = page.locator(".show-card");
+    await expect(cards.locator(".show-summary > span:last-child")).toHaveText([
+      "あさの便り",
+      "あさの便り",
+      "かぜの音",
+      "ラジオ日和",
+    ]);
+    await cards.first().locator("summary").click();
+    await expect(cards.first().locator("li strong")).toHaveText("あさの便り 2");
+    const saved = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("podcast-player:shows:v1") ?? "[]"),
+    );
+    expect(saved.map((show: { url: string }) => show.url)).toEqual(urls);
+  });
+
   test("keeps input widths and row controls aligned when a show expands", async ({
     page,
   }) => {

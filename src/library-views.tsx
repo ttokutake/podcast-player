@@ -10,6 +10,8 @@ import { Icon } from "./icons";
 import type { LibraryView } from "./library-storage";
 import type { useLibrary } from "./use-library";
 
+const showTitleOrder = new Intl.Collator("ja");
+
 export function LibraryViews({
   view,
   library,
@@ -36,6 +38,10 @@ export function LibraryViews({
 
   const { busy, feedError, playlist, playlistError, refreshing, shows } =
     library;
+  const sortedShows =
+    view === "shows"
+      ? [...shows].sort((a, b) => showTitleOrder.compare(a.title, b.title))
+      : [];
   const latest =
     view === "latest" ? newestEpisodes(shows, played, Date.now()) : [];
   return (
@@ -53,7 +59,7 @@ export function LibraryViews({
           </details>
           {feedError && <p role="alert">{feedError}</p>}
           {playlistError && <p role="alert">{playlistError}</p>}
-          {shows.map((show) => (
+          {sortedShows.map((show) => (
             <div className="show-card" key={show.url}>
               <ShowEpisodes show={show} renderEpisode={renderEpisode} />
               <ShowActions
