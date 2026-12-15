@@ -240,7 +240,8 @@ details[open] .show-summary::before {
   color: var(--danger);
 }
 
-.latest-view > :is(ul, p) {
+.latest-view > :is(ul, p),
+.playlist > :is(ol, p):first-child {
   margin-block-start: 0;
 }
 .visually-hidden {

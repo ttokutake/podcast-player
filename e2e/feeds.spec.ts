@@ -1112,3 +1112,43 @@ test.describe("playlist artwork", () => {
     });
   }
 });
+
+test("aligns the playlist with shows and latest before and after adding an episode", async ({
+  page,
+}) => {
+  await serveTestAudio(page);
+  await page.route("**/spacing.xml", (r) =>
+    r.fulfill({ contentType: "application/rss+xml", body: feed("余白", [1]) }),
+  );
+  await page.goto("/");
+  async function top(name: string, selector: string) {
+    await page.getByRole("button", { name, exact: true }).click();
+    return page
+      .locator(selector)
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().top);
+  }
+  for (const populated of [false, true]) {
+    if (populated) {
+      await page.getByRole("button", { name: "番組", exact: true }).click();
+      await subscribe(page, "/spacing.xml", "余白");
+      await page.locator(".show-summary").click();
+      await page
+        .getByRole("button", { name: "プレイリストに追加: 余白 1" })
+        .click();
+    }
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 740 });
+      const shows = await top("番組", ".feed-panel");
+      const latest = await top(
+        "新着",
+        populated ? ".latest-view li" : ".latest-view > p",
+      );
+      const playlist = await top(
+        "プレイリスト",
+        populated ? ".playlist li" : ".playlist > p",
+      );
+      expect.soft([latest, playlist]).toEqual([shows, shows]);
+    }
+  }
+});
