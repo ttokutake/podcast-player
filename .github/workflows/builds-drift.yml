@@ -6,7 +6,10 @@ on:
 permissions: {}
 jobs:
   drift:
-    if: github.event.workflow_run.event == 'pull_request'
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-latest
     environment: cloudflare-builds-read
     permissions:
@@ -14,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: refs/heads/main
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
@@ -30,7 +33,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
   report:
-    if: always() && github.event.workflow_run.event == 'pull_request'
+    if: >-
+      always() && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.ref == 'refs/heads/main' && github.ref_protected
     needs: drift
     runs-on: ubuntu-latest
     permissions:

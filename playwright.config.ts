@@ -19,6 +19,6 @@ export default defineConfig({
     command:
       "pnpm preview --bypass-lock --host 127.0.0.1 --port 4173 --strictPort",
     url,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
 });
