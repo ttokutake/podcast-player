@@ -416,13 +416,12 @@ details[open] .show-summary::before {
   color: #993a17;
   background: #ffecdc;
 }
-.saved-audio {
-  grid-column: 1 / -1;
-  padding-inline: 0.75rem;
-  font-size: 0.875rem;
+.delete-actions .refresh-confirm {
+  background: var(--green);
+  color: white;
 }
-.saved-audio[open] {
-  padding-block-end: 0.65rem;
+button.download-state {
+  min-block-size: 44px;
 }
 .download-state {
   display: grid;

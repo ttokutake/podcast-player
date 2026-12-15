@@ -5,7 +5,7 @@ import {
   movePlaylistEpisode,
   type Show,
 } from "./catalog";
-import { DeleteDialog } from "./delete-dialog";
+import { ConfirmDialog } from "./confirm-dialog";
 import { isCellularConnection } from "./download-network";
 import { requestDownloadPersistence, useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
@@ -20,8 +20,9 @@ import { Player } from "./player";
 import { useLibrary } from "./use-library";
 import { usePlayback } from "./use-playback";
 
-type PendingRemoval =
+type PendingAction =
   | { kind: "show"; show: Show }
+  | { kind: "redownload"; episode: Episode }
   | { kind: "episode"; episode: Episode };
 
 export function App() {
@@ -29,7 +30,7 @@ export function App() {
   const { playlist, refreshing, refreshShows, shows } = library;
   const [view, setView] = useState(() => readLibraryView() ?? "shows");
   const [playerExpanded, setPlayerExpanded] = useState(false);
-  const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval>();
+  const [pendingAction, setPendingAction] = useState<PendingAction>();
   const [toast, setToast] = useState<{ message: string }>();
   useEffect(() => {
     if (!toast) return;
@@ -111,7 +112,25 @@ export function App() {
     notify("番組を削除しました。");
   }
 
-  function confirmRemoval(removal: PendingRemoval) {
+  function requestDownload(item: Episode, confirmed = false) {
+    const queued = playlist.find(({ id }) => id === item.id);
+    const status = downloads.get(item.id)?.status;
+    if (!queued || !status) return;
+    const selected = player.episode?.id === item.id;
+    if (selected && player.playing)
+      return notify("先に再生を一時停止してください。");
+    if (isCellularConnection()) return notify("WiFiに接続してください");
+    if (status === "ready" && !confirmed) {
+      setPendingAction({ kind: "redownload", episode: item });
+      return;
+    }
+    if (selected) player.unloadAudio();
+    redownload(queued);
+  }
+
+  function confirmAction(removal: PendingAction) {
+    if (removal.kind === "redownload")
+      return requestDownload(removal.episode, true);
     if (removal.kind === "show") {
       removeShow(removal.show);
       return;
@@ -157,12 +176,7 @@ export function App() {
         selected={selected}
         playing={selected && player.playing}
         played={played}
-        onRedownload={() => {
-          if (!queued || (selected && player.playing)) return;
-          if (isCellularConnection()) return notify("WiFiに接続してください");
-          if (selected) player.unloadAudio();
-          redownload(queued);
-        }}
+        onRedownload={() => requestDownload(item)}
         onSelect={() => void player.selectEpisode(item, view === "playlist")}
         onMove={
           view === "playlist" && playlist.length > 1
@@ -171,7 +185,7 @@ export function App() {
         }
         onPlaylistChange={() => {
           if (view === "playlist") {
-            setPendingRemoval({ kind: "episode", episode: item });
+            setPendingAction({ kind: "episode", episode: item });
             return;
           }
           if (isCellularConnection()) {
@@ -197,21 +211,21 @@ export function App() {
         library={library}
         played={player.played}
         renderEpisode={renderEpisode}
-        removeShow={(show) => setPendingRemoval({ kind: "show", show })}
+        removeShow={(show) => setPendingAction({ kind: "show", show })}
         notify={notify}
       />
-      {pendingRemoval && (
-        <DeleteDialog
-          kind={pendingRemoval.kind}
+      {pendingAction && (
+        <ConfirmDialog
+          kind={pendingAction.kind}
           title={
-            pendingRemoval.kind === "show"
-              ? pendingRemoval.show.title
-              : pendingRemoval.episode.title
+            pendingAction.kind === "show"
+              ? pendingAction.show.title
+              : pendingAction.episode.title
           }
-          onCancel={() => setPendingRemoval(undefined)}
+          onCancel={() => setPendingAction(undefined)}
           onConfirm={() => {
-            confirmRemoval(pendingRemoval);
-            setPendingRemoval(undefined);
+            confirmAction(pendingAction);
+            setPendingAction(undefined);
           }}
         />
       )}

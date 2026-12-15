@@ -202,32 +202,34 @@ export function EpisodeRow({
             <Icon name="trash" />
           </button>
         )}
-        {!canAdd && download === "failed" && (
+        {!canAdd && download === "downloading" && (
+          <span
+            className="download-state downloading"
+            role="img"
+            aria-label={downloadLabels.downloading}
+            title={downloadLabels.downloading}
+          >
+            <Icon name="spinner" />
+          </span>
+        )}
+        {!canAdd && (download === "ready" || download === "failed") && (
           <button
             type="button"
-            className="episode-action retry-download"
-            aria-label={`ダウンロードを再試行: ${item.title}`}
-            title="ダウンロードを再試行"
+            className={
+              download === "ready"
+                ? "episode-action download-state"
+                : "episode-action retry-download"
+            }
+            aria-label={`${download === "ready" ? "ダウンロード済み・再ダウンロードを確認" : "ダウンロードを再試行"}: ${item.title}`}
+            title={
+              download === "ready"
+                ? "再ダウンロードを確認"
+                : "ダウンロードを再試行"
+            }
             onClick={onRedownload}
           >
-            <Icon name="retry" />
+            <Icon name={download === "ready" ? "download-ready" : "retry"} />
           </button>
-        )}
-        {!canAdd && download && download !== "failed" && (
-          <span
-            className={
-              download === "downloading"
-                ? "download-state downloading"
-                : "download-state"
-            }
-            role="img"
-            aria-label={downloadLabels[download]}
-            title={downloadLabels[download]}
-          >
-            <Icon
-              name={download === "downloading" ? "spinner" : "download-ready"}
-            />
-          </span>
         )}
         {canAdd && (
           <button
@@ -241,18 +243,6 @@ export function EpisodeRow({
           </button>
         )}
       </div>
-      {!canAdd && selected && !playing && download === "ready" && (
-        <details className="saved-audio">
-          <summary>保存音声の管理</summary>
-          <button
-            className="toolbar-button"
-            type="button"
-            onClick={onRedownload}
-          >
-            音声を再ダウンロード
-          </button>
-        </details>
-      )}
     </li>
   );
 }
