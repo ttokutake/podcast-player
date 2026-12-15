@@ -364,3 +364,71 @@ describe("audio download and cache integration", () => {
     }
   });
 });
+
+describe("saved audio size", () => {
+  it.each(["content-length", "x-podcast-audio-bytes"])(
+    "replaces only a cache entry inconsistent with %s",
+    async (header) => {
+      const short = audioResponse();
+      short.headers.set(header, "6");
+      stored.set(key(one.id), short);
+      const good = audioResponse();
+      good.headers.set(header, "3");
+      stored.set(key(two.id), good);
+      fetchAudio.mockResolvedValueOnce(new Response("abcdef"));
+      await manager()([one, two]);
+      expect(fetchAudio).toHaveBeenCalledOnce();
+      expect(statuses.get(one.id)).toMatchObject({ blob: { size: 6 } });
+      expect(stored.get(key(two.id))).toBe(good);
+    },
+  );
+  it.each(["gzip", "br", "cors", "invalid"])(
+    "does not infer decoded length from %s",
+    async (mode) => {
+      const response = audioResponse();
+      response.headers.set("content-length", mode === "invalid" ? "1e3" : "10");
+      if (mode === "cors")
+        Object.defineProperty(response, "type", { value: mode });
+      else if (mode !== "invalid")
+        response.headers.set("content-encoding", mode);
+      fetchAudio.mockResolvedValueOnce(response);
+      await manager()([one]);
+      await manager()([one]);
+      expect(statuses.get(one.id)?.status).toBe("ready");
+      expect(fetchAudio).toHaveBeenCalledOnce();
+    },
+  );
+  it("keeps the old file on a failed refresh and skips transfers on cellular", async () => {
+    const old = audioResponse();
+    stored.set(key(one.id), old);
+    const sync = manager();
+    await sync([one]);
+    const short = audioResponse();
+    short.headers.set("x-podcast-audio-bytes", "6");
+    fetchAudio.mockResolvedValueOnce(short);
+    await sync.redownload(one);
+    expect(statuses.get(one.id)?.status).toBe("failed");
+    expect(stored.get(key(one.id))).toBe(old);
+    vi.stubGlobal("navigator", {
+      connection: Object.assign(new EventTarget(), { type: "cellular" }),
+    });
+    await sync.redownload(one);
+    expect(fetchAudio).toHaveBeenCalledOnce();
+    expect(stored.get(key(one.id))).toBe(old);
+  });
+});
+
+it("never commits a stream that fails after a 200 without a length", async () => {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1, 2, 3]));
+    },
+    pull(controller) {
+      controller.error(new Error("disconnected"));
+    },
+  });
+  fetchAudio.mockResolvedValueOnce(new Response(stream));
+  await manager()([one]);
+  expect(statuses.get(one.id)?.status).toBe("failed");
+  expect(cache.put).not.toHaveBeenCalled();
+});

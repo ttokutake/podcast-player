@@ -292,6 +292,12 @@ export function usePlayback(
     setError("音声を読み込めませんでした。");
   }
 
+  function unloadAudio() {
+    loadedEpisode.current = null;
+    setAudioSource(undefined);
+    resetControls();
+  }
+
   function retryPlayback() {
     setError("");
     setDuration(0);
@@ -330,5 +336,6 @@ export function usePlayback(
     endPlayback,
     mediaError,
     retryPlayback,
+    unloadAudio,
   };
 }

@@ -54,7 +54,10 @@ export function App() {
     setPlayerExpanded(false);
   }
 
-  const { downloads, canReuse } = useEpisodeDownloads(playlist, shows);
+  const { downloads, canReuse, redownload } = useEpisodeDownloads(
+    playlist,
+    shows,
+  );
   const player = usePlayback(shows, playlist, downloads, library.savePlaylist);
 
   function addEpisode(item: Episode) {
@@ -211,6 +214,12 @@ export function App() {
         {toast && <p className="toast">{toast.message}</p>}
       </div>
       <Player
+        onRedownload={() => {
+          if (!player.selectedItem || player.playing) return;
+          if (isCellularConnection()) return notify("WiFiに接続してください");
+          player.unloadAudio();
+          redownload(player.selectedItem);
+        }}
         player={player}
         shows={shows}
         expanded={playerExpanded}

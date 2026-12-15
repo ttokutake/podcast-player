@@ -595,3 +595,54 @@ test("rejects partial ranges returned with HTTP 200 before caching", async ({
     ),
   ).toBe(0);
 });
+
+test("keeps the episode queued after a short relay 200 and retries only its audio", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.route("**/test-audio.wav", (r) => r.abort());
+  let attempts = 0;
+  await page.route("**/api/podcast-audio", (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: "audio/wav",
+      headers: { "x-podcast-audio-bytes": String(wave.length) },
+      body:
+        ++attempts === 1 ? wave.subarray(0, Math.floor(wave.length / 2)) : wave,
+    }),
+  );
+  await openTestShow(page);
+  await page.locator(".player-detail-toggle").click();
+  await page
+    .getByRole("button", { name: "プレイリストに追加: 朝のエピソード" })
+    .click();
+  const play = page.getByRole("button", { name: "再生", exact: true });
+  const retry = page.getByRole("button", { name: "音声を再ダウンロード" });
+  await expect(retry).toBeVisible();
+  await expect(play).toBeDisabled();
+  await expect(page.locator("audio")).not.toHaveAttribute("src", /.+/);
+  expect(
+    await page.evaluate(
+      async () =>
+        (await (await caches.open("podcast-player:audio:v1")).keys()).length,
+    ),
+  ).toBe(0);
+  await retry.click();
+  await play.click();
+  await expect
+    .poll(() =>
+      page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime),
+    )
+    .toBeGreaterThan(0.1);
+  await page.getByRole("button", { name: "一時停止", exact: true }).click();
+  await retry.click();
+  await expect(play).toBeEnabled();
+  await expect
+    .poll(() =>
+      page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime),
+    )
+    .toBeGreaterThan(0.1);
+  expect(attempts).toBe(3);
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(page.locator("li strong")).toHaveText(["朝のエピソード"]);
+});
