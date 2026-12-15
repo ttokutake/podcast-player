@@ -1,0 +1,41 @@
+name: Temporary Worker outcomes
+on:
+  workflow_dispatch:
+    inputs:
+      main_sha:
+        description: Reviewed full main commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  outcomes:
+    if: >-
+      github.repository == 'ttokutake/podcast-player' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.main_sha == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: cloudflare-builds-read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Confirm reviewed checkout and current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      # Plain env values appear in public step headers. Only pass a masked copy.
+      - name: Reject debug logging
+        if: runner.debug == '1'
+        run: exit 1
+      - name: Read fixed outcome buckets
+        env:
+          ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID == secrets.CLOUDFLARE_ANALYTICS_ACCOUNT_ID && secrets.CLOUDFLARE_ANALYTICS_ACCOUNT_ID || '' }}
+          TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_READ_TOKEN }}
+        run: python3 -I scripts/worker_outcomes.py
