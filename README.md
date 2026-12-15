@@ -11,6 +11,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+ローカル起動と [開発時の検証](docs/design.md#検証とデプロイ) に Cloudflare のアカウントやトークンは不要です。
+
 ### 開発用 RSS 中継の許可リスト
 
 Vite 開発サーバーで管理 HTTPS プロキシを利用する場合は、サーバーの環境変数 `PODCAST_PROXY_FEEDS` に公開 RSS の HTTPS URL を空白または改行で区切って指定します。未設定なら無効です。開発サーバーは起動時に一覧を読み込みます。環境を再作成したら、起動前に開発環境の環境変数に一覧を再登録してください。
@@ -33,7 +35,7 @@ Cloud では管理 HTTPS プロキシ（`https_proxy` または `HTTPS_PROXY`）
 
 読み取り用 Environment の変数に上記のアカウント ID と Worker tag を登録します。Environment はどちらも Deployment branches を Selected branches and tags、Branch を `main` のみに設定します。対象アカウントに限定した有効期限付きのユーザートークンを使います。
 
-- `cloudflare-builds-read` の `CLOUDFLARE_BUILDS_READ_TOKEN` に Workers Metadata Read-Only を設定します。PR コードの検証は無資格情報のモックテストです。PR の CI 完了後、別の `workflow_run` ジョブが信頼済み main だけを checkout して実測し、独立したジョブが PR head に `Workers Builds / production drift` を記録します。導入 PR では実測ジョブはまだ動きません。導入後にこの status を必須にできます。main の変更や同期中の差分で失敗した場合は、収束後に再検証します。
+- `cloudflare-builds-read` の `CLOUDFLARE_BUILDS_READ_TOKEN` に Workers Metadata Read-Only を設定します。PR コードの検証は無資格情報のモックテストです。同じリポジトリの PR では、CI 完了を受けて別の `workflow_run` ジョブが保護された `main` のイベント時点のコミットだけを比較します。別ジョブが PR head に `Workers Builds / production drift` を記録します。fork からの PR では実測せず、モックテストのみです。比較中に `main` が進んだ場合は失敗扱いとし、PR の CI を再実行して新しい照合を起動します。
 - `cloudflare-builds-production` の `CLOUDFLARE_BUILDS_WRITE_TOKEN` に Workers CI Write を設定します。保護された main に workers-builds.json の変更が入ると、plan 成功時に差分のある項目だけを PATCH し、再取得して確認します。Actions の手動実行は GET 専用です。
 
 書き込み用トークンの接続確認は main の手動実行で `verify_credential` をオンにします。このモードでは apply はスキップされ、本番 Environment のトークンで同じ8項目を GET します。対象 ID は plan で検証した非機密の識別子を引き継ぎます。トークンの PATCH 権限は実際に差分を適用するまで未検証です。通常の Worker ビルドと設定同期は独立して起動するため、同じ push のビルドが新設定を使用する順序は保証されません。

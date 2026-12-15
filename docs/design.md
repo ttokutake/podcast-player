@@ -52,7 +52,7 @@
 
 `pnpm test` は単体・結合をまとめて実行します。`pnpm test:coverage` はV8で計測し、HTMLレポートを `coverage/index.html` に出力します。番組・保存・音声キャッシュの処理と中継サーバーを合わせて、文・分岐・関数・行のどれかが80%を下回るとCIが失敗します。Reactコンポーネントとブラウザで実行されるフックはPlaywrightのE2Eで検証し、その実行結果はV8レポートに合算しません。
 
-ローカルのE2Eは、`pnpm build` と `pnpm exec playwright install chromium` のあとに実行します。配信元との手動疎通には [Mark Tonight NTRのRSS](https://anchor.fm/s/10c0ff8b8/podcast/rss) を使います。
+ローカルのE2Eは、`pnpm build` と初回の `pnpm exec playwright install chromium` のあとに `pnpm test:e2e` で実行します。RSS・音声・チャプターはテストデータを使うため、外部配信元の状態に左右されません。Playwrightは `127.0.0.1:4173` で新しいプレビューサーバーを起動します。既存のサーバーを誤って検証しないよう、起動前にそのポートを空けてください。実際の配信元への疎通は別に、公開RSSのURLをアプリに登録して確認します。
 
 単体・結合テストは対象モジュールと同じ `src/` または `server/` に置き、ビルドされたアプリをブラウザで操作するE2Eは `e2e/` に置きます。CIでは単体・結合をまとめてカバレッジを計測し、ChromiumのE2Eは別ジョブで並行実行します。`verify` は両ジョブの成功を必須にします。E2Eが失敗した場合はHTMLレポート、トレース、スクリーンショットを保存し、失敗箇所をGitHubのチェックにも表示します。
 
