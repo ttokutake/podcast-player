@@ -4,6 +4,7 @@ import {
   relayRequest,
 } from "./audio-relay-route";
 import { type Episode, episodeId, type Show, webUrl } from "./catalog";
+import { chapterSource } from "./chapters";
 import { escapeBareRssAmpersands } from "./rss-text";
 
 const itunesNamespace = "http://www.itunes.com/dtds/podcast-1.0.dtd";
@@ -83,6 +84,7 @@ export async function loadShow(
             "タイトルなし",
           publishedAt: Number.isFinite(date) ? date : 0,
           episodeNumber: Number.isSafeInteger(number) ? number : undefined,
+          chapters: chapterSource(item, baseUrl),
         });
       }
     } catch {
