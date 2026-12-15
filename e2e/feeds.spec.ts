@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
-import { serveTestAudio } from "./audio-fixture";
+import { serveTestAudio, wave } from "./audio-fixture";
 
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
@@ -1025,4 +1025,130 @@ test("reorders the playlist with the drag handle and persists the order", async 
     "並べ替え 1",
   ]);
   await expect(page.getByRole("status", { name: "操作結果" })).toBeEmpty();
+});
+
+test.describe("playlist artwork", () => {
+  test.use({ hasTouch: true });
+  for (const width of [320, 390]) {
+    test(`keeps status on the cover and actions at the edge at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const art = width === 390;
+      const title = "街の音";
+      const names = ["朝の散歩", "雨の図書館", "夕暮れの駅"];
+      await page.route("**/art.xml", (r) =>
+        r.fulfill({
+          contentType: "application/rss+xml",
+          body: `<rss><channel><title>${title}</title>${art ? "<image><url>/art.svg</url></image>" : ""}${names.map((name, i) => `<item><title>${name}</title><enclosure url="/clip${i}.wav" type="audio/wav"/></item>`).join("")}</channel></rss>`,
+        }),
+      );
+      await page.route("**/art.svg", (r) =>
+        r.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" fill="#123843"/><circle cx="23" cy="14" r="9" fill="#ffca71"/><path fill="#37998a" d="M0 16L36 30V36H0Z"/></svg>',
+        }),
+      );
+      await page.route("**/clip0.wav", (r) =>
+        r.fulfill({ contentType: "audio/wav", body: wave }),
+      );
+      await page.route("**/clip1.wav", (r) => r.abort());
+      await page.route("**/api/podcast-audio", (r) =>
+        r.fulfill({ status: 422 }),
+      );
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route("**/clip2.wav", async (r) => {
+        await gate;
+        await r.fulfill({ contentType: "audio/wav", body: wave });
+      });
+      await page.goto("/");
+      await subscribe(page, "/art.xml", title);
+      await page.locator(".show-summary").tap();
+      for (const name of names)
+        await page
+          .getByRole("button", { name: `プレイリストに追加: ${name}` })
+          .tap();
+      await page
+        .getByRole("button", { name: "プレイリスト", exact: true })
+        .tap();
+      const rows = page.locator(".playlist .episode-row");
+      try {
+        await expect(
+          rows.first().locator(".episode"),
+        ).toHaveAccessibleDescription("ダウンロード済み");
+        await expect(rows.first().locator(".download-state")).toHaveCount(0);
+        await expect(
+          rows.nth(1).locator(".playlist-cover .failed"),
+        ).toBeVisible();
+        const pending = rows.last().locator(".playlist-cover");
+        await expect(pending.locator(".cover")).toHaveCSS("opacity", "0.35");
+        await expect(pending.locator("img")).toHaveCount(art ? 1 : 0);
+        const ring = pending.locator(".download-ring");
+        await expect(ring).toHaveCSS("animation-name", "download-spin");
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expect(ring).toHaveCSS("animation-name", "none");
+        await expect(ring).toBeVisible();
+        const menu = rows.last().locator(".episode-actions > button");
+        await expect(menu).toHaveCSS("width", "44px");
+        expect((await menu.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        await menu.tap();
+        await expect(
+          page.getByRole("button", { name: "音声を再ダウンロード" }),
+        ).toBeDisabled();
+        await page.keyboard.press("Escape");
+        await rows.first().locator(".episode").tap();
+        await expect(page.locator("audio")).toHaveJSProperty("paused", false);
+        await rows
+          .first()
+          .locator(".reorder-handle")
+          .dragTo(rows.last(), { targetPosition: { x: 20, y: 55 } });
+        await expect(rows.last().locator("strong")).toHaveText(names[0]);
+      } finally {
+        release();
+      }
+    });
+  }
+});
+
+test("aligns the playlist with shows and latest before and after adding an episode", async ({
+  page,
+}) => {
+  await serveTestAudio(page);
+  await page.route("**/spacing.xml", (r) =>
+    r.fulfill({ contentType: "application/rss+xml", body: feed("余白", [1]) }),
+  );
+  await page.goto("/");
+  async function top(name: string, selector: string) {
+    await page.getByRole("button", { name, exact: true }).click();
+    return page
+      .locator(selector)
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().top);
+  }
+  for (const populated of [false, true]) {
+    if (populated) {
+      await page.getByRole("button", { name: "番組", exact: true }).click();
+      await subscribe(page, "/spacing.xml", "余白");
+      await page.locator(".show-summary").click();
+      await page
+        .getByRole("button", { name: "プレイリストに追加: 余白 1" })
+        .click();
+    }
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 740 });
+      const shows = await top("番組", ".feed-panel");
+      const latest = await top(
+        "新着",
+        populated ? ".latest-view li" : ".latest-view > p",
+      );
+      const playlist = await top(
+        "プレイリスト",
+        populated ? ".playlist li" : ".playlist > p",
+      );
+      expect.soft([latest, playlist]).toEqual([shows, shows]);
+    }
+  }
 });

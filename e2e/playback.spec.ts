@@ -860,7 +860,9 @@ test("a failed replacement keeps the old file and does not interrupt another epi
   const before = await time();
   await page.route("**/test-audio.wav", (r) => r.abort());
   await page.route("**/api/podcast-audio", (r) => r.fulfill({ status: 502 }));
-  await ready.last().click();
+  await expect(
+    page.locator(".playlist .episode-actions [role=img]"),
+  ).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await actions(page, "夕方のエピソード").click();
   await expect(page.locator(".playlist li strong")).toHaveText([
