@@ -1,3 +1,4 @@
+import type { Chapter } from "./chapters";
 import type { PlaybackState } from "./storage";
 
 export type Episode = {
@@ -6,6 +7,7 @@ export type Episode = {
   audioUrl: string;
   publishedAt: number;
   episodeNumber?: number;
+  chapters?: Chapter[] | string;
 };
 export type PlaylistEpisode = Episode & { downloadReleased?: boolean };
 

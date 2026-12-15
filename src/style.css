@@ -682,3 +682,66 @@ input[type="range"] {
 .episode-row[data-drop-edge="after"]::after {
   inset-block-end: -2px;
 }
+
+.chapter-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-height: 44px;
+  font-size: 0.88rem;
+}
+.chapter-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chapter-count {
+  flex: none;
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+}
+.chapter-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.chapter-picker:focus-within {
+  outline: 2px solid var(--lime);
+}
+.chapter-marks {
+  position: relative;
+  margin: 0 8px;
+  height: 44px;
+  background: linear-gradient(#ffffff54, #ffffff54) center / 100% 1px no-repeat;
+}
+.player .chapter-marks button {
+  transform: translateX(-50%);
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding: 0;
+  background: transparent;
+}
+.chapter-tick {
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--surface);
+  pointer-events: none;
+}
+.chapter-marks button[aria-current] .chapter-tick {
+  height: 21px;
+  width: 5px;
+  background: var(--lime);
+}
