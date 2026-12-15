@@ -1,9 +1,12 @@
 import {
+  audioBytes,
+  audioBytesHeader,
   audioRelayHeader,
   audioRelayRoute,
   feedRelayRoute,
   feedSourceHeader,
   hasPartialAudioRange,
+  identityBytes,
 } from "../src/audio-relay-route";
 import { relayDestination as destination } from "./relay-destination";
 import {
@@ -76,6 +79,22 @@ function limitedBody(body: ReadableStream<Uint8Array>, limit: number) {
     },
     cancel: (reason) => reader.cancel(reason),
   });
+}
+
+// Provided by Workers. The runtime enforces the byte count and sets
+// Content-Length without pulling each known-size audio chunk through JS.
+declare class FixedLengthStream {
+  constructor(length: number);
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+}
+
+function audioBody(body: ReadableStream<Uint8Array>, expected?: number) {
+  if (!expected) return limitedBody(body, audioLimit);
+  const { readable, writable } = new FixedLengthStream(expected);
+  // pipeTo propagates source failures to the reader and cancels on disconnect.
+  void body.pipeTo(writable).catch(() => {});
+  return readable;
 }
 
 async function feedContainsAudio(
@@ -223,7 +242,8 @@ export default {
         ?.split(";")[0]
         .trim()
         .toLowerCase();
-      const length = Number(response.headers.get("content-length"));
+      const expected = identityBytes(response.headers);
+      const length = audioBytes(response.headers.get("content-length")) ?? 0;
       if (
         response.status !== 200 ||
         !response.body ||
@@ -234,8 +254,12 @@ export default {
         await response.body?.cancel();
         return reject(length > audioLimit ? 413 : 502);
       }
-      return new Response(limitedBody(response.body, audioLimit), {
-        headers: { ...relayResponseHeaders, "content-type": type },
+      return new Response(audioBody(response.body, expected), {
+        headers: {
+          ...relayResponseHeaders,
+          "content-type": type,
+          ...(expected && { [audioBytesHeader]: String(expected) }),
+        },
       });
     } catch {
       return reject(502);

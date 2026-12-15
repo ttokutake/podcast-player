@@ -246,3 +246,66 @@ describe("public RSS relay", () => {
     expect(response.status).toBe(422);
   });
 });
+
+describe("streamed audio size", () => {
+  async function relay(headers: Record<string, string>) {
+    // Node has no Workers FixedLengthStream. Model its length contract.
+    vi.stubGlobal(
+      "FixedLengthStream",
+      class extends TransformStream<Uint8Array, Uint8Array> {
+        constructor(length: number) {
+          let remaining = length;
+          super({
+            transform(chunk, controller) {
+              remaining -= chunk.byteLength;
+              if (remaining < 0) throw new Error("overflow");
+              controller.enqueue(chunk);
+            },
+            flush() {
+              if (remaining) throw new Error("underflow");
+            },
+          });
+        }
+      },
+    );
+    stubRssRewriter([{ url: audio, length: "12345" }]);
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response("<rss/>"))
+        .mockResolvedValueOnce(
+          new Response("abc", {
+            headers: {
+              "content-type": "audio/mpeg",
+              "x-podcast-audio-bytes": "999",
+              ...headers,
+            },
+          }),
+        ),
+    );
+    return worker.fetch(request(), environment());
+  }
+  it.each(["2", "4"])(
+    "errors the stream on a mismatch with %s bytes",
+    async (length) => {
+      const response = await relay({ "content-length": length });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-podcast-audio-bytes")).toBe(length);
+      await expect(response.text()).rejects.toThrow();
+    },
+  );
+  it.each([
+    [{ "content-length": "3" }, "3"],
+    [{ "content-length": "4", "content-encoding": "gzip" }, null],
+    [{ "content-length": "-2" }, null],
+    [{}, null],
+  ] as const)(
+    "only reports an identity length for %o",
+    async (headers, expected) => {
+      const response = await relay(headers);
+      expect(response.headers.get("x-podcast-audio-bytes")).toBe(expected);
+      expect(await response.text()).toBe("abc");
+    },
+  );
+});
