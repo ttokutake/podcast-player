@@ -56,7 +56,7 @@
 
 単体・結合テストは対象モジュールと同じ `src/` または `server/` に置き、ビルドされたアプリをブラウザで操作するE2Eは `e2e/` に置きます。CIでは単体・結合をまとめてカバレッジを計測し、ChromiumのE2Eは別ジョブで並行実行します。`verify` は両ジョブの成功を必須にします。E2Eが失敗した場合はHTMLレポート、トレース、スクリーンショットを保存し、失敗箇所をGitHubのチェックにも表示します。
 
-GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、Cloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。PRのプレビューと `main` の本番ビルドは別のチェックです。
+GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、Cloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。PRのプレビュービルドと `main` の本番ビルドは別のチェックです。公開の `workers.dev` プレビューURLは `preview_urls: false` で無効にし、PRのプレビュービルドと本番から分離した回数制限は維持します。
 
 CodeQLはPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
 
