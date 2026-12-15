@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { episodeId, removeShowData, type Show } from "./catalog";
 import {
+  clearOrphanSelection,
   persistLibraryRemoval,
   readLastRefresh,
   readLibraryView,
@@ -128,5 +129,67 @@ describe("local library persistence", () => {
       persistLibraryRemoval(previous, removeShowData(feed, previous)),
     ).toBe(false);
     expect(readLibrary()).toEqual(previous);
+  });
+});
+
+describe("startup selection repair", () => {
+  const playback = "podcast-player:v1";
+  const queue = "podcast-player:playlist:v1";
+  const feeds = "podcast-player:shows:v1";
+  const saved = {
+    episodeId: item.id,
+    episodes: {
+      [item.id]: { position: 13, played: true },
+      other: { position: 29, played: false },
+    },
+    extra: "keep",
+  };
+  beforeEach(() => {
+    values.set(playback, JSON.stringify(saved));
+    writeShows([{ ...show, episodes: [] }]);
+    writePlaylist([]);
+    write.mockClear();
+  });
+
+  it("clears only the pointer, once", () => {
+    clearOrphanSelection();
+    clearOrphanSelection();
+    expect(write).toHaveBeenCalledOnce();
+    expect(JSON.parse(values.get(playback) ?? "null")).toEqual({
+      ...saved,
+      episodeId: "",
+    });
+  });
+  it.each([
+    [feeds, JSON.stringify([show])],
+    [queue, JSON.stringify([item])],
+    [queue, "broken"],
+    [feeds, "[{}]"],
+    [playback, "{"],
+    [playback, '{"episodeId":"old","episodes":{"old":null}}'],
+    [playback, '{"episodeId":"old","episodes":[]}'],
+  ])("skips existing targets or invalid snapshots in %s", (key, value) => {
+    values.set(key, value);
+    clearOrphanSelection();
+    expect(write).not.toHaveBeenCalled();
+  });
+  it.each([feeds, queue, playback])("skips concurrent changes to %s", (key) => {
+    let reads = 0;
+    vi.stubGlobal("localStorage", {
+      setItem: write,
+      getItem: (name: string) => {
+        if (name === key && ++reads === 2) return "changed";
+        return values.get(name) ?? null;
+      },
+    });
+    clearOrphanSelection();
+    expect(write).not.toHaveBeenCalled();
+  });
+  it("leaves saved state intact if quota is exhausted", () => {
+    write.mockImplementationOnce(() => {
+      throw new Error("full");
+    });
+    clearOrphanSelection();
+    expect(values.get(playback)).toBe(JSON.stringify(saved));
   });
 });
