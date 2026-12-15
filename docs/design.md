@@ -60,8 +60,12 @@ GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結�
 
 CodeQLはPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
 
+`main` へのマージには、必須チェック `verify` に加えて [CodeQL merge protection](https://github.com/ttokutake/podcast-player/rules/29561045) が適用されます。CodeQLの解析ジョブが成功しても、PRで新たに検出したアラートが次の基準に該当するとマージできません。解析中や必要な結果がない場合もマージは保留されます。
+
+GitHubのリポジトリで **Settings → Rules → Rulesets → New ruleset → New branch ruleset** を開き、対象を `main`、Enforcement status を **Active** にします。**Require code scanning results** で **CodeQL** を追加し、**Security alerts** を **High or higher**、**Alerts** を **Errors** に設定して保存します。
+
 PRの `verify` ではDependency Reviewも実行します。依存関係の差分に重大度 `high` 以上の既知の脆弱性が含まれる場合に失敗します。GitHubの依存関係グラフが検査対象を提供します。
 
 ### 依存関係の更新
 
-依存更新は `renovate.json` でnpm系の更新PRを対象とし、通常は公開から3日経過した版を提案します。メジャー更新を含め、GitHubの必須チェック `verify` が通れば自動マージの対象です。`pnpm-workspace.yaml` は直接・間接依存に公開後4320分の条件を適用します。GitHubの脆弱性アラートに対する修正は待機せず、Renovateが修正版に限ってpnpmの例外を追加します。脆弱性修正のPRにも必須CIが適用されます。
+依存更新は `renovate.json` でnpm系の更新PRを対象とし、通常は公開から3日経過した版を提案します。メジャー更新を含め、必須チェック `verify` とCodeQLのマージ条件を満たせば自動マージの対象です。`pnpm-workspace.yaml` は直接・間接依存に公開後4320分の条件を適用します。GitHubの脆弱性アラートに対する修正は待機せず、Renovateが修正版に限ってpnpmの例外を追加します。脆弱性修正のPRにも必須CIが適用されます。
