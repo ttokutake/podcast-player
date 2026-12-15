@@ -455,7 +455,7 @@ test("pauses the queue when the next episode could not be downloaded", async ({
     1,
   );
   await expect(
-    list.getByRole("img", { name: "ダウンロードできませんでした" }),
+    list.getByRole("button", { name: /^ダウンロードを再試行:/ }),
   ).toHaveCount(1);
   await list.getByRole("button", { name: /^取得できない話 2/ }).click();
   const player = page.getByRole("region", { name: "プレイヤー" });

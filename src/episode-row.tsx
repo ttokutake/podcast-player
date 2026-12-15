@@ -19,6 +19,7 @@ type Props = {
   playing: boolean;
   played: boolean;
   onSelect: () => void;
+  onRedownload: () => void;
   onPlaylistChange: () => void;
   onMove?: (targetId: string) => void;
   onTogglePlayed: () => void;
@@ -36,6 +37,7 @@ export function EpisodeRow({
   playing,
   played,
   onSelect,
+  onRedownload,
   onPlaylistChange,
   onMove,
   onTogglePlayed,
@@ -200,7 +202,18 @@ export function EpisodeRow({
             <Icon name="trash" />
           </button>
         )}
-        {!canAdd && download && (
+        {!canAdd && download === "failed" && (
+          <button
+            type="button"
+            className="episode-action retry-download"
+            aria-label={`ダウンロードを再試行: ${item.title}`}
+            title="ダウンロードを再試行"
+            onClick={onRedownload}
+          >
+            <Icon name="retry" />
+          </button>
+        )}
+        {!canAdd && download && download !== "failed" && (
           <span
             className={
               download === "downloading"
@@ -212,13 +225,7 @@ export function EpisodeRow({
             title={downloadLabels[download]}
           >
             <Icon
-              name={
-                download === "downloading"
-                  ? "spinner"
-                  : download === "ready"
-                    ? "download-ready"
-                    : "download-error"
-              }
+              name={download === "downloading" ? "spinner" : "download-ready"}
             />
           </span>
         )}
@@ -234,6 +241,18 @@ export function EpisodeRow({
           </button>
         )}
       </div>
+      {!canAdd && selected && !playing && download === "ready" && (
+        <details className="saved-audio">
+          <summary>保存音声の管理</summary>
+          <button
+            className="toolbar-button"
+            type="button"
+            onClick={onRedownload}
+          >
+            音声を再ダウンロード
+          </button>
+        </details>
+      )}
     </li>
   );
 }

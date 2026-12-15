@@ -157,6 +157,12 @@ export function App() {
         selected={selected}
         playing={selected && player.playing}
         played={played}
+        onRedownload={() => {
+          if (!queued || (selected && player.playing)) return;
+          if (isCellularConnection()) return notify("WiFiに接続してください");
+          if (selected) player.unloadAudio();
+          redownload(queued);
+        }}
         onSelect={() => void player.selectEpisode(item, view === "playlist")}
         onMove={
           view === "playlist" && playlist.length > 1
@@ -218,12 +224,6 @@ export function App() {
         {toast && <p className="toast">{toast.message}</p>}
       </div>
       <Player
-        onRedownload={() => {
-          if (!player.selectedItem || player.playing) return;
-          if (isCellularConnection()) return notify("WiFiに接続してください");
-          player.unloadAudio();
-          redownload(player.selectedItem);
-        }}
         player={player}
         shows={shows}
         expanded={playerExpanded}

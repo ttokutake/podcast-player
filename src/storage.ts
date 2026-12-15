@@ -30,7 +30,7 @@ export function parsePlayback(raw: string | null): PlaybackState {
       for (const [id, entry] of Object.entries(data.episodes)) {
         if (!isRecord(entry)) continue;
         const played = entry.played === true;
-        const position = played ? 0 : validPosition(entry.position);
+        const position = validPosition(entry.position);
         if (played || position) episodes.set(id, { position, played });
       }
     }

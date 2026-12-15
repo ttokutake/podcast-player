@@ -412,6 +412,18 @@ details[open] .show-summary::before {
   inline-size: 1.25rem;
   block-size: 1.25rem;
 }
+.retry-download {
+  color: #993a17;
+  background: #ffecdc;
+}
+.saved-audio {
+  grid-column: 1 / -1;
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+}
+.saved-audio[open] {
+  padding-block-end: 0.65rem;
+}
 .download-state {
   display: grid;
   place-items: center;

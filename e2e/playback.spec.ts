@@ -590,7 +590,7 @@ test("rejects partial ranges returned with HTTP 200 before caching", async ({
     .click();
   await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
   await expect(
-    page.getByRole("img", { name: "ダウンロードできませんでした" }),
+    page.getByRole("button", { name: /^ダウンロードを再試行:/ }),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -600,53 +600,194 @@ test("rejects partial ranges returned with HTTP 200 before caching", async ({
   ).toBe(0);
 });
 
-test("keeps the episode queued after a short relay 200 and retries only its audio", async ({
+test.describe("playlist download controls", () => {
+  test.use({ hasTouch: true });
+  test("keeps the episode queued after a short relay 200 and retries only its audio", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.route("**/test-audio.wav", (r) => r.abort());
+    let attempts = 0;
+    await page.route("**/api/podcast-audio", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "audio/wav",
+        headers: { "x-podcast-audio-bytes": String(wave.length) },
+        body:
+          ++attempts <= 2
+            ? wave.subarray(0, Math.floor(wave.length / 2))
+            : wave,
+      }),
+    );
+    await openTestShow(page);
+    await page.locator(".player-detail-toggle").click();
+    await page
+      .getByRole("button", { name: "プレイリストに追加: 朝のエピソード" })
+      .click();
+    const play = page.getByRole("button", { name: "再生", exact: true });
+    await expect(
+      page.locator(".player").getByText("音声を再ダウンロード"),
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "プレイリスト", exact: true })
+      .click();
+    const retry = page.getByRole("button", {
+      name: "ダウンロードを再試行: 朝のエピソード",
+    });
+    await expect(retry).toBeVisible();
+    await expect(play).toBeDisabled();
+    await expect(page.locator("audio")).not.toHaveAttribute("src", /.+/);
+    expect(
+      await page.evaluate(
+        async () =>
+          (await (await caches.open("podcast-player:audio:v1")).keys()).length,
+      ),
+    ).toBe(0);
+
+    await retry.press("Enter");
+    await expect.poll(() => attempts).toBe(2);
+    await expect(retry).toBeVisible();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      "**/api/podcast-audio",
+      async (route) => {
+        await gate;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await retry.tap();
+    try {
+      await expect(retry).toHaveCount(0);
+      await expect(
+        page.getByRole("img", { name: "ダウンロード中" }),
+      ).toBeVisible();
+    } finally {
+      release();
+    }
+    const ready = page.getByRole("img", { name: "ダウンロード済み" });
+    await expect(ready).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    await ready.click();
+    await expect(page.locator("audio")).toHaveJSProperty("paused", true);
+    expect(attempts).toBe(3);
+    await play.click();
+    await expect
+      .poll(() =>
+        page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime),
+      )
+      .toBeGreaterThan(0.1);
+    await page.getByRole("button", { name: "一時停止", exact: true }).click();
+    await page.getByText("保存音声の管理").click();
+
+    await page.getByRole("button", { name: "音声を再ダウンロード" }).click();
+    await expect(play).toBeEnabled();
+    await expect
+      .poll(() =>
+        page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime),
+      )
+      .toBeGreaterThan(0.1);
+    expect(attempts).toBe(4);
+    await page
+      .getByRole("button", { name: "プレイリスト", exact: true })
+      .click();
+    await expect(page.locator("li strong")).toHaveText(["朝のエピソード"]);
+  });
+});
+
+test("resumes a previously completed episode after pause and reload without clearing played", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 375, height: 740 });
-  await page.route("**/test-audio.wav", (r) => r.abort());
-  let attempts = 0;
-  await page.route("**/api/podcast-audio", (r) =>
-    r.fulfill({
-      status: 200,
-      contentType: "audio/wav",
-      headers: { "x-podcast-audio-bytes": String(wave.length) },
-      body:
-        ++attempts === 1 ? wave.subarray(0, Math.floor(wave.length / 2)) : wave,
-    }),
-  );
+  await serveTestAudio(page);
   await openTestShow(page);
-  await page.locator(".player-detail-toggle").click();
-  await page
-    .getByRole("button", { name: "プレイリストに追加: 朝のエピソード" })
-    .click();
+  const add = page.getByRole("button", {
+    name: "プレイリストに追加: 朝のエピソード",
+  });
   const play = page.getByRole("button", { name: "再生", exact: true });
-  const retry = page.getByRole("button", { name: "音声を再ダウンロード" });
-  await expect(retry).toBeVisible();
-  await expect(play).toBeDisabled();
-  await expect(page.locator("audio")).not.toHaveAttribute("src", /.+/);
-  expect(
-    await page.evaluate(
-      async () =>
-        (await (await caches.open("podcast-player:audio:v1")).keys()).length,
-    ),
-  ).toBe(0);
-  await retry.click();
+  const pause = page.getByRole("button", { name: "一時停止", exact: true });
+  const audio = page.locator("audio");
+  const position = () => audio.evaluate((a: HTMLAudioElement) => a.currentTime);
+  const history = () =>
+    page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem("podcast-player:v1") ?? "{}");
+      return Object.values(s.episodes)[0] as {
+        played: boolean;
+        position: number;
+      };
+    });
+  await add.click();
   await play.click();
-  await expect
-    .poll(() =>
-      page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime),
-    )
-    .toBeGreaterThan(0.1);
-  await page.getByRole("button", { name: "一時停止", exact: true }).click();
-  await retry.click();
-  await expect(play).toBeEnabled();
-  await expect
-    .poll(() =>
-      page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime),
-    )
-    .toBeGreaterThan(0.1);
-  expect(attempts).toBe(3);
+  await expect.poll(position).toBeGreaterThan(0);
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = a.duration - 0.2;
+  });
+  await expect(audio).toHaveCount(0);
+  expect(await history()).toEqual({ played: true, position: 0 });
+  await add.click();
   await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
-  await expect(page.locator("li strong")).toHaveText(["朝のエピソード"]);
+  const row = page.locator(".playlist .episode");
+  await expect(
+    page.getByRole("img", { name: "ダウンロード済み" }),
+  ).toBeVisible();
+  await row.click();
+  await expect.poll(position).toBeGreaterThan(1.1);
+  for (const start of [play, row]) {
+    await pause.click();
+    const stopped = await position();
+    await expect.poll(history).toEqual({ played: true, position: stopped });
+    await page.reload();
+    await expect(play).toBeEnabled();
+    await expect.poll(history).toEqual({ played: true, position: stopped });
+    await start.click();
+    await expect.poll(history).toMatchObject({ played: true });
+    await expect.poll(position, { intervals: [50] }).toBeGreaterThan(stopped);
+    await expect(page.locator(".playlist .episode")).toHaveCount(1);
+  }
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = a.duration - 0.2;
+  });
+  await expect(audio).toHaveCount(0);
+  expect(await history()).toEqual({ played: true, position: 0 });
+});
+
+test("retrying a different row respects cellular limits and does not select it", async ({
+  page,
+}) => {
+  let attempts = 0;
+  await page.route("**/test-audio.wav", (r) => {
+    attempts++;
+    return r.abort();
+  });
+  await page.route("**/api/podcast-audio", (r) => r.fulfill({ status: 502 }));
+  await openTestShow(page);
+  await page
+    .getByRole("button", { name: "プレイリストに追加: 夕方のエピソード" })
+    .click();
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  const retry = page.getByRole("button", {
+    name: "ダウンロードを再試行: 夕方のエピソード",
+  });
+  await expect(retry).toBeVisible();
+  await reportCellular(page);
+  await retry.click();
+  await expect(page.getByRole("status", { name: "操作結果" })).toHaveText(
+    "WiFiに接続してください",
+  );
+  expect(attempts).toBe(1);
+  await page.evaluate(() =>
+    Object.assign(
+      (navigator as Navigator & { connection: object }).connection,
+      { type: "wifi" },
+    ),
+  );
+  await serveTestAudio(page);
+  await retry.click();
+  await expect(
+    page.getByRole("img", { name: "ダウンロード済み" }),
+  ).toBeVisible();
+  await expect(page.locator(".player h2")).toHaveText("朝のエピソード");
+  await expect(page.locator("audio")).toHaveJSProperty("paused", true);
 });
