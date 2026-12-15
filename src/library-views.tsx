@@ -111,7 +111,10 @@ export function LibraryViews({
                 const match = findEpisode(shows, item.id);
                 return renderEpisode(
                   item,
-                  episodeDetails(match?.episode ?? item, match?.show.title),
+                  episodeDetails(
+                    match?.episode ?? item,
+                    match?.show.title ?? "現在の番組一覧にありません",
+                  ),
                   match?.show,
                 );
               })}

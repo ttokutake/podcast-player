@@ -7,7 +7,7 @@ export type PlaybackState = {
 
 export const defaultPlayback: PlaybackState = { episodeId: "", episodes: {} };
 
-const storageKey = "podcast-player:v1";
+export const playbackKey = "podcast-player:v1";
 const volumeKey = "podcast-player:volume:v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -42,7 +42,7 @@ export function parsePlayback(raw: string | null): PlaybackState {
 
 export function readPlayback(): PlaybackState {
   try {
-    return parsePlayback(localStorage.getItem(storageKey));
+    return parsePlayback(localStorage.getItem(playbackKey));
   } catch {
     return defaultPlayback;
   }
@@ -50,7 +50,7 @@ export function readPlayback(): PlaybackState {
 
 export function writePlayback(state: PlaybackState) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
+    localStorage.setItem(playbackKey, JSON.stringify(state));
     return true;
   } catch {
     return false;
