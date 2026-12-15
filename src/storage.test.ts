@@ -35,7 +35,7 @@ describe("saved playback", () => {
       episodes: {
         morning: { position: 4.2, played: false },
         evening: { position: 12, played: false },
-        finished: { position: 0, played: true },
+        finished: { position: 99, played: true },
       },
     });
   });

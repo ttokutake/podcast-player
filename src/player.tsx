@@ -86,14 +86,12 @@ export function Player({
   expanded,
   toggleDetails,
   closeDetails,
-  onRedownload,
 }: {
   player: ReturnType<typeof usePlayback>;
   shows: Show[];
   expanded: boolean;
   toggleDetails: () => void;
   closeDetails: () => void;
-  onRedownload: () => void;
 }) {
   const [volume, setVolume] = useState(readVolume);
   const [volumeOpen, setVolumeOpen] = useState(false);
@@ -320,16 +318,11 @@ export function Player({
                 : downloadLabels.downloading}
         </p>
       )}
-      {expanded && selectedDownload && !playing && (
-        <button type="button" onClick={onRedownload}>
-          音声を再ダウンロード
-        </button>
-      )}
       {error && (
         <div className="error">
           <p role="alert">{error}</p>
           <button type="button" onClick={player.retryPlayback}>
-            再試行
+            保存音声を読み直す
           </button>
         </div>
       )}

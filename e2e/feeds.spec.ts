@@ -451,9 +451,9 @@ test("pauses the queue when the next episode could not be downloaded", async ({
   }
   await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
   const list = page.getByRole("region", { name: "プレイリスト" });
-  await expect(list.getByRole("img", { name: "ダウンロード済み" })).toHaveCount(
-    1,
-  );
+  await expect(
+    list.getByRole("img", { name: "ダウンロード済み", exact: true }),
+  ).toHaveCount(1);
   await expect(
     list.getByRole("img", { name: "ダウンロードできませんでした" }),
   ).toHaveCount(1);

@@ -412,6 +412,13 @@ details[open] .show-summary::before {
   inline-size: 1.25rem;
   block-size: 1.25rem;
 }
+.playlist-actions {
+  inline-size: min(15rem, calc(100vw - 1.5rem));
+}
+.delete-actions .refresh-confirm {
+  background: var(--green);
+  color: white;
+}
 .download-state {
   display: grid;
   place-items: center;
