@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findEpisode, type Show } from "./catalog";
+import { ChapterBar } from "./chapter-bar";
 import { Cover, downloadLabels, episodeDetails } from "./episode-presentation";
 import { Icon } from "./icons";
 import { formatTime } from "./playback-rules";
@@ -140,6 +141,7 @@ export function Player({
     activeShow?.title,
     false,
   );
+  const chapters = (match?.episode ?? episode).chapters;
   const canSeek = Boolean(audioSource) && duration > 0 && !error;
   const canPlay = !error && (playing || selectedDownload?.status === "ready");
   return (
@@ -212,6 +214,18 @@ export function Player({
             <Cover
               title={activeShow?.title ?? episode.title}
               url={activeShow?.artworkUrl}
+            />
+          )}
+          {expanded && canSeek && chapters && (
+            <ChapterBar
+              key={JSON.stringify([
+                episode.id,
+                typeof chapters === "string" ? chapters : null,
+              ])}
+              source={chapters}
+              position={position}
+              duration={duration}
+              seekTo={seekTo}
             />
           )}
           <input
@@ -308,7 +322,7 @@ export function Player({
         <div className="error">
           <p role="alert">{error}</p>
           <button type="button" onClick={player.retryPlayback}>
-            再試行
+            保存音声を読み直す
           </button>
         </div>
       )}

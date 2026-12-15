@@ -29,3 +29,18 @@ export function hasPartialAudioRange(range: string | null | undefined) {
     Number.isSafeInteger(total) && end < total && (start > 0 || end + 1 < total)
   );
 }
+
+// The relay sets this itself, only for a known, unencoded upstream body.
+export const audioBytesHeader = "x-podcast-audio-bytes";
+
+export function audioBytes(value: string | null) {
+  if (!value || !/^\d+$/.test(value)) return;
+  const bytes = Number(value);
+  return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : undefined;
+}
+
+export function identityBytes(headers: Headers) {
+  const encoding = headers.get("content-encoding");
+  if (encoding !== null && encoding.toLowerCase() !== "identity") return;
+  return audioBytes(headers.get("content-length"));
+}

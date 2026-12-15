@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react";
 
-export function DeleteDialog({
+export function ConfirmDialog({
   kind,
   title,
   onCancel,
   onConfirm,
 }: {
-  kind: "show" | "episode";
+  kind: "show" | "episode" | "redownload";
   title: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const refresh = kind === "redownload";
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
 
@@ -37,14 +38,18 @@ export function DeleteDialog({
         dismiss();
       }}
     >
-      <h2 id="delete-heading">削除して良いですか？</h2>
+      <h2 id="delete-heading">
+        {refresh ? "音声を再ダウンロードしますか？" : "削除して良いですか？"}
+      </h2>
       <p id="delete-target" className="delete-target">
         {title}
       </p>
       <p id="delete-description">
-        {kind === "show"
-          ? "この番組のプレイリスト項目、再生履歴、保存済み音声も削除します。"
-          : "このエピソードをプレイリストから削除します。"}
+        {refresh
+          ? "再生位置と履歴を残し、取得に成功したら保存済みの音声を置き換えます。"
+          : kind === "show"
+            ? "この番組のプレイリスト項目、再生履歴、保存済み音声も削除します。"
+            : "このエピソードをプレイリストから削除します。"}
       </p>
       <div className="delete-actions">
         <button
@@ -57,13 +62,17 @@ export function DeleteDialog({
         </button>
         <button
           type="button"
-          className="toolbar-button delete-confirm"
+          className={
+            refresh
+              ? "toolbar-button refresh-confirm"
+              : "toolbar-button delete-confirm"
+          }
           onClick={() => {
             dialog.current?.close();
             onConfirm();
           }}
         >
-          削除
+          {refresh ? "再ダウンロード" : "削除"}
         </button>
       </div>
     </dialog>

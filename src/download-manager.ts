@@ -1,6 +1,9 @@
 import {
+  audioBytes,
+  audioBytesHeader,
   audioRelayRoute,
   hasPartialAudioRange,
+  identityBytes,
   relayRequest,
 } from "./audio-relay-route";
 import { createAudioRetention } from "./audio-retention";
@@ -18,6 +21,7 @@ type Job = {
   controller: AbortController;
   finished: Promise<void>;
   ready: boolean;
+  completed?: boolean;
 };
 
 function cacheKey(id: string) {
@@ -60,25 +64,60 @@ async function fetchAudio(episode: PlaylistEpisode, signal: AbortSignal) {
   });
 }
 
-async function getAudio(episode: PlaylistEpisode, signal: AbortSignal) {
+async function verifiedBlob(response?: Response) {
+  if (!response || !completeAudio(response)) return;
+  // CORS may hide Content-Encoding even when Content-Length is exposed.
+  const expected =
+    response.type === "cors"
+      ? undefined
+      : (audioBytes(response.headers.get(audioBytesHeader)) ??
+        identityBytes(response.headers));
+  const blob = await response.blob();
+  if (blob.size && (expected === undefined || blob.size === expected))
+    return blob;
+}
+
+async function readCached(cache: Cache, key: string) {
+  const response = await cache.match(key);
+  return verifiedBlob(response).catch(() => undefined);
+}
+
+async function getAudio(
+  episode: PlaylistEpisode,
+  signal: AbortSignal,
+  refresh = false,
+) {
   const cache = await caches.open(cacheName);
   const key = cacheKey(episode.id);
-  let response = await cache.match(key);
-  if (!response || !completeAudio(response)) {
-    await withDownloadConnection(signal, async (downloadSignal) => {
-      const source = await fetchAudio(episode, downloadSignal);
-      if (!completeAudio(source)) {
-        await source.body?.cancel();
-        throw new Error("A full audio response was unavailable.");
-      }
-      downloadSignal.throwIfAborted();
-      await cache.put(key, source);
-    });
-    response = await cache.match(key);
+  if (!refresh) {
+    const saved = await readCached(cache, key);
+    if (saved) return saved;
   }
-  if (!response || !completeAudio(response))
-    throw new Error("The saved audio was unavailable.");
-  return response.blob();
+  return withDownloadConnection(signal, async (downloadSignal) => {
+    const source = await fetchAudio(episode, downloadSignal);
+    if (!completeAudio(source)) {
+      await source.body?.cancel();
+      throw new Error("A full audio response was unavailable.");
+    }
+    const blob = await verifiedBlob(source);
+    if (!blob) throw new Error("Incomplete audio download.");
+    downloadSignal.throwIfAborted();
+    // Store the decoded representation atomically, without stale wire headers.
+    const range = source.headers.get("content-range");
+    await cache.put(
+      key,
+      new Response(blob, {
+        headers: {
+          [audioBytesHeader]: String(blob.size),
+          ...(range &&
+            !source.headers.has("content-encoding") && {
+              "content-range": range,
+            }),
+        },
+      }),
+    );
+    return blob;
+  });
 }
 
 export function createDownloadManager(
@@ -145,12 +184,14 @@ export function createDownloadManager(
       if (desired.has(id)) continue;
       job.controller.abort();
       jobs.delete(id);
-      if (job.ready && hasShow(id)) retention.retain(id);
+      const retain = job.completed && job.ready && hasShow(id);
+      if (retain) retention.retain(id);
+      else retention.forget(id);
       // Wait for an unfinished cache write before discarding its file.
       const removal = job.finished.then(async () => {
         try {
           const cache = await caches.open(cacheName);
-          if (!job.ready || !hasShow(id)) {
+          if (!retain || !hasShow(id)) {
             await cache.delete(cacheKey(id));
             retention.forget(id);
           }
@@ -209,17 +250,39 @@ export function createDownloadManager(
   async function canReuse(id: string) {
     try {
       const cache = await caches.open(cacheName);
-      const response = await cache.match(cacheKey(id));
+      const blob = await readCached(cache, cacheKey(id));
       const expiry = retention.read().get(id);
-      return (
-        Boolean(response && completeAudio(response)) &&
-        expiry !== undefined &&
-        expiry > Date.now()
-      );
+      return Boolean(blob) && expiry !== undefined && expiry > Date.now();
     } catch {
       return false;
     }
   }
 
-  return Object.assign(sync, { canReuse });
+  function redownload(episode: PlaylistEpisode) {
+    const { id } = episode;
+    const job = jobs.get(id);
+    if (!job || !desired.has(id)) return;
+    const signal = job.controller.signal;
+    onChange(id, undefined);
+    job.finished = job.finished.then(async () => {
+      if (signal.aborted) return;
+      try {
+        const blob = await getAudio(episode, signal, true);
+        if (!signal.aborted) {
+          job.ready = true;
+          onChange(id, { status: "ready", blob });
+        }
+      } catch {
+        if (!signal.aborted) onChange(id, { status: "failed" });
+      }
+    });
+    return job.finished;
+  }
+
+  function markCompleted(id: string) {
+    const job = jobs.get(id);
+    if (job?.ready) job.completed = true;
+  }
+
+  return Object.assign(sync, { canReuse, redownload, markCompleted });
 }

@@ -16,6 +16,7 @@ export function usePlayback(
   playlist: PlaylistEpisode[],
   downloads: ReadonlyMap<string, Download>,
   savePlaylist: (next: PlaylistEpisode[]) => boolean,
+  markCompleted: (id: string) => void,
 ) {
   const [saved, setSaved] = useState(readPlayback);
   const current = useRef(saved);
@@ -27,6 +28,7 @@ export function usePlayback(
   const audio = useRef<HTMLAudioElement>(null);
   const loadedEpisode = useRef<string | null>(null);
   const nextPlaylistIndex = useRef<number | null>(null);
+  const markedWhileSelected = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -64,14 +66,15 @@ export function usePlayback(
     setPosition(time);
     const state = current.current;
     const history = state.episodes[episode.id];
-    if (history?.played) return;
+    // Switching away after a manual mark must not restore the cleared position.
+    if (markedWhileSelected.current) return;
     if (!exact && Math.floor(history?.position ?? 0) === Math.floor(time))
       return;
     update({
       ...state,
       episodes: {
         ...state.episodes,
-        [episode.id]: { position: time, played: false },
+        [episode.id]: { position: time, played: history?.played ?? false },
       },
     });
   }
@@ -88,6 +91,7 @@ export function usePlayback(
     if (audio.current && duration > 0)
       remember(audio.current.currentTime, true);
     loadedEpisode.current = null;
+    markedWhileSelected.current = false;
     const download = downloadFor(
       playlist.find((entry) => entry.id === item.id),
     );
@@ -161,7 +165,7 @@ export function usePlayback(
 
   function setEpisodePlayed(id: string, played: boolean) {
     const state = current.current;
-    if ((state.episodes[id]?.played ?? false) === played) return;
+    if (id === episode?.id) markedWhileSelected.current = played;
     const episodes = { ...state.episodes };
     if (played) {
       episodes[id] = { position: 0, played: true };
@@ -268,13 +272,18 @@ export function usePlayback(
   function endPlayback() {
     if (!episode || loadedEpisode.current !== episode.id) return;
     setPlaying(false);
+    // Do not save the outgoing track’s final time while loading the next one.
+    loadedEpisode.current = null;
     setEpisodePlayed(episode.id, true);
     const index = nextPlaylistIndex.current;
     const next = index === null ? undefined : playlist[index];
     nextPlaylistIndex.current = index !== null && next ? index + 1 : null;
     if (selectedItem) {
       const remaining = playlist.filter(({ id }) => id !== episode.id);
-      if (savePlaylist(remaining)) playlistChanged(remaining);
+      if (savePlaylist(remaining)) {
+        markCompleted(episode.id);
+        playlistChanged(remaining);
+      }
     }
     if (next) {
       loadEpisode(next);
@@ -290,6 +299,12 @@ export function usePlayback(
     if (!media.getAttribute("src")) return;
     setPlaying(false);
     setError("音声を読み込めませんでした。");
+  }
+
+  function unloadAudio() {
+    loadedEpisode.current = null;
+    setAudioSource(undefined);
+    resetControls();
   }
 
   function retryPlayback() {
@@ -325,10 +340,14 @@ export function usePlayback(
     skip,
     loadMetadata,
     remember,
-    play: () => setPlaying(true),
+    play: () => {
+      markedWhileSelected.current = false;
+      setPlaying(true);
+    },
     pause,
     endPlayback,
     mediaError,
     retryPlayback,
+    unloadAudio,
   };
 }

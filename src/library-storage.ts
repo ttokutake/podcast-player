@@ -1,10 +1,11 @@
 import {
   type Episode,
+  findEpisode,
   type PlaylistEpisode,
   type Show,
   webUrl,
 } from "./catalog";
-import { type PlaybackState, writePlayback } from "./storage";
+import { type PlaybackState, playbackKey, writePlayback } from "./storage";
 
 const key = "podcast-player:shows:v1";
 const playlistKey = "podcast-player:playlist:v1";
@@ -88,6 +89,63 @@ function isStoredShow(value: unknown): value is Show {
     Array.isArray(show.episodes) &&
     show.episodes.every(isStoredEpisode)
   );
+}
+
+// Only repair a selection at startup. A running player may still own a Blob
+// or be waiting for a download when an RSS update drops an item.
+export function clearOrphanSelection() {
+  try {
+    const raw = localStorage.getItem(playbackKey);
+    if (!raw) return;
+    const state = JSON.parse(raw);
+    const id = state?.episodeId;
+    if (
+      typeof id !== "string" ||
+      !id ||
+      !state.episodes ||
+      typeof state.episodes !== "object" ||
+      Array.isArray(state.episodes) ||
+      !Object.values(state.episodes).every(
+        (entry) =>
+          entry &&
+          typeof entry === "object" &&
+          "position" in entry &&
+          typeof entry.position === "number" &&
+          Number.isFinite(entry.position) &&
+          entry.position >= 0 &&
+          "played" in entry &&
+          typeof entry.played === "boolean",
+      )
+    )
+      return;
+
+    const feeds = localStorage.getItem(key);
+    const queue = localStorage.getItem(playlistKey);
+    const shows: unknown = JSON.parse(feeds ?? "[]");
+    const playlist: unknown = JSON.parse(queue ?? "[]");
+    // Filtered reads cannot distinguish missing episodes from malformed data.
+    if (
+      !Array.isArray(shows) ||
+      !shows.every(isStoredShow) ||
+      !Array.isArray(playlist) ||
+      !playlist.every(isStoredEpisode) ||
+      findEpisode(shows, id) ||
+      playlist.some((item) => item.id === id)
+    )
+      return;
+
+    // Preserve every history entry and skip a stale snapshot from another tab.
+    state.episodeId = "";
+    const next = JSON.stringify(state);
+    if (
+      localStorage.getItem(key) === feeds &&
+      localStorage.getItem(playlistKey) === queue &&
+      localStorage.getItem(playbackKey) === raw
+    )
+      localStorage.setItem(playbackKey, next);
+  } catch {
+    // Unreadable or unwritable storage must not prevent startup.
+  }
 }
 
 export function readShows(fallback: Show[] = []): Show[] {
