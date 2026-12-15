@@ -117,7 +117,8 @@ export function App() {
     const status = downloads.get(item.id)?.status;
     if (!queued || !status) return;
     const selected = player.episode?.id === item.id;
-    if (selected && player.playing)
+    // The pause event may still be queued when the menu is activated.
+    if (selected && player.audio.current?.paused === false)
       return notify("先に再生を一時停止してください。");
     if (isCellularConnection()) return notify("WiFiに接続してください");
     if (status === "ready" && !confirmed) {
