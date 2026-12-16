@@ -15,7 +15,7 @@ function redownload(page: Page) {
   });
 }
 
-async function openTestShow(page: Page) {
+async function openTestShow(page: Page, path = "/") {
   await page.route("**/test-show.xml", (route) =>
     route.fulfill({
       contentType: "application/rss+xml",
@@ -30,7 +30,7 @@ async function openTestShow(page: Page) {
         .join("")}</channel></rss>`,
     }),
   );
-  await page.goto("/");
+  await page.goto(path);
   await page.locator(".feed-panel summary").click();
   await page
     .getByLabel("RSSフィードのURL")
@@ -918,4 +918,37 @@ test("a failed replacement keeps the old file and does not interrupt another epi
   await expect.poll(time).toBeGreaterThan(before);
   await page.reload();
   await expect(ready).toHaveCount(2);
+});
+
+test("temporary playback check is opt-in and records interruption without pausing", async ({
+  page,
+}) => {
+  await serveTestAudio(page);
+  await openTestShow(page);
+  await expect(page.getByText("一時診断：再生位置と状態")).toHaveCount(0);
+  await page
+    .getByRole("button", {
+      name: "プレイリストに追加: 朝のエピソード",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "再生", exact: true }),
+  ).toBeEnabled();
+  await page.goto("/?playback-check=1");
+  await page.getByText("一時診断：再生位置と状態", { exact: true }).click();
+  await page.getByRole("button", { name: "再生", exact: true }).click();
+  const audio = page.locator("audio");
+  await expect(audio).toHaveJSProperty("paused", false);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    window.dispatchEvent(new PageTransitionEvent("pageshow"));
+  });
+  const log = page.locator("pre");
+  await expect(log).toContainText(/pagehide .* active ready=/);
+  await expect(log).toContainText(/pageshow .* active ready=/);
+  await expect(log).not.toContainText(
+    /朝のエピソード|test-audio|blob:|https?:/,
+  );
+  await expect(audio).toHaveJSProperty("paused", false);
 });

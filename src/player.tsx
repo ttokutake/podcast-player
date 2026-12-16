@@ -3,6 +3,7 @@ import { findEpisode, type Show } from "./catalog";
 import { ChapterBar } from "./chapter-bar";
 import { Cover, downloadLabels, episodeDetails } from "./episode-presentation";
 import { Icon } from "./icons";
+import { PlaybackCheck } from "./playback-check";
 import { formatTime } from "./playback-rules";
 import { readVolume, writeVolume } from "./storage";
 import { useMediaSession } from "./use-media-session";
@@ -174,6 +175,9 @@ export function Player({
         }}
         onError={({ currentTarget }) => player.mediaError(currentTarget)}
       />
+      {new URLSearchParams(location.search).get("playback-check") === "1" && (
+        <PlaybackCheck audio={audio} />
+      )}
       <div className="mini-progress" aria-hidden="true">
         <span
           style={{
