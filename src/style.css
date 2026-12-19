@@ -451,10 +451,6 @@ details[open] .show-summary::before {
   block-size: 1.25rem;
   stroke-width: 2.25;
 }
-.episode-action.downloading {
-  opacity: 1;
-  background: #e2eddf;
-}
 .downloading .download-ring {
   transform-origin: center;
   animation: download-spin 0.85s linear infinite;
