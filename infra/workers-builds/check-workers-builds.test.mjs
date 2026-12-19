@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import config from "../workers-builds.json" with { type: "json" };
 import { check } from "./check-workers-builds.mjs";
+import config from "./workers-builds.json" with { type: "json" };
 
 const tag = "a".repeat(32);
 const env = {
@@ -9,6 +13,16 @@ const env = {
   CLOUDFLARE_WORKER_TAG: tag,
   CLOUDFLARE_API_TOKEN: "fixture",
 };
+const applyEnv = {
+  ...env,
+  BUILDS_EVENT_NAME: "push",
+  BUILDS_REF_PROTECTED: "true",
+  BUILDS_JOB: "apply",
+  BUILDS_REF: "refs/heads/main",
+  BUILDS_WORKFLOW_REF:
+    "ttokutake/podcast-player/.github/workflows/builds-apply.yml@refs/heads/main",
+};
+
 function fixture() {
   return {
     success: true,
@@ -152,13 +166,8 @@ for (const mode of [
     const methods = [];
     const result = await check(
       {
-        ...env,
+        ...applyEnv,
         BUILDS_EVENT_NAME: mode === "disabled" ? "workflow_dispatch" : "push",
-        BUILDS_REF_PROTECTED: "true",
-        BUILDS_JOB: "apply",
-        BUILDS_REF: "refs/heads/main",
-        BUILDS_WORKFLOW_REF:
-          "ttokutake/podcast-player/.github/workflows/builds-apply.yml@refs/heads/main",
       },
       async (url, options) => {
         methods.push(options.method ?? "GET");
@@ -201,3 +210,73 @@ for (const mode of [
     assert.deepEqual([result.code, methods.join(" ")], expected[mode]);
   });
 }
+
+test("protected push reads exactly one declaration from the previous commit", async (t) => {
+  const cwd = process.cwd();
+  const dir = mkdtempSync(join(tmpdir(), "builds-history-"));
+  t.after(() => {
+    process.chdir(cwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+  process.chdir(dir);
+  const git = (...args) =>
+    execFileSync("git", args, { encoding: "utf8" }).trim();
+  git("init", "-q", "--initial-branch=main");
+  const legacy = "workers-builds.json";
+  const current = "infra/workers-builds/workers-builds.json";
+  mkdirSync("infra/workers-builds", { recursive: true });
+  function commit(files) {
+    for (const path of [legacy, current]) {
+      if (path in files) writeFileSync(path, JSON.stringify(files[path]));
+      else rmSync(path, { force: true });
+    }
+    git("add", "-A");
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "commit",
+      "--no-gpg-sign",
+      "-qm",
+      "fixture",
+      "--allow-empty",
+    );
+    return git("rev-parse", "HEAD");
+  }
+
+  const changed = structuredClone(config);
+  changed.expected.root_directory = "/previous";
+  for (const [files, code, sequence, actual = config] of [
+    [{ [legacy]: config }, 0, "GET"],
+    [{ [current]: config }, 0, "GET"],
+    [{ [legacy]: config }, 2, "GET", changed],
+    [{ [current]: changed }, 0, "GET PATCH GET", changed],
+    [{ [current]: config, [legacy]: config }, 2, ""],
+    [{}, 2, ""],
+  ]) {
+    const before = commit(files);
+    const after = commit({ [current]: config });
+    const methods = [];
+    const payload = fixture();
+    const row = payload.result[0];
+    row.trigger_uuid = "12345678-1234-1234-1234-123456789abc";
+    row.root_directory = actual.expected.root_directory;
+    const result = await check(
+      { ...applyEnv, BUILDS_BEFORE_SHA: before, GITHUB_SHA: after },
+      (_url, options) => {
+        methods.push(options.method ?? "GET");
+        if (options.method === "PATCH") {
+          const patch = JSON.parse(options.body);
+          assert.deepEqual(patch, {
+            root_directory: config.expected.root_directory,
+          });
+          Object.assign(row, patch);
+        }
+        return Response.json(payload);
+      },
+      true,
+    );
+    assert.deepEqual([result.code, methods.join(" ")], [code, sequence]);
+  }
+});

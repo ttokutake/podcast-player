@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: "26"
           package-manager-cache: false
-      - run: node scripts/check-workers-builds.mjs
+      - run: node infra/workers-builds/check-workers-builds.mjs
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_WORKER_TAG: ${{ vars.CLOUDFLARE_WORKER_TAG }}
