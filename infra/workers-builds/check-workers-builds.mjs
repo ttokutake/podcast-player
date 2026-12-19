@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
-import config from "../workers-builds.json" with { type: "json" };
+import config from "./workers-builds.json" with { type: "json" };
 
 const fields = {
   branch_includes: "patterns",
@@ -53,7 +53,21 @@ function pushBaseline(env) {
     });
   if (git("rev-parse", "HEAD").trim() !== after) throw new Error();
   git("merge-base", "--is-ancestor", before, after);
-  return JSON.parse(git("show", before + ":workers-builds.json"));
+  // The first push after the move still has the root declaration in before.
+  const paths = [
+    "infra/workers-builds/workers-builds.json",
+    "workers-builds.json",
+  ];
+  const path = git(
+    "ls-tree",
+    "--full-tree",
+    "--name-only",
+    before,
+    "--",
+    ...paths,
+  ).trimEnd();
+  if (!paths.includes(path)) throw new Error();
+  return JSON.parse(git("show", `${before}:${path}`));
 }
 
 export async function check(
