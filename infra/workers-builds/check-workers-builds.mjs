@@ -53,21 +53,9 @@ function pushBaseline(env) {
     });
   if (git("rev-parse", "HEAD").trim() !== after) throw new Error();
   git("merge-base", "--is-ancestor", before, after);
-  // The first push after the move still has the root declaration in before.
-  const paths = [
-    "infra/workers-builds/workers-builds.json",
-    "workers-builds.json",
-  ];
-  const path = git(
-    "ls-tree",
-    "--full-tree",
-    "--name-only",
-    before,
-    "--",
-    ...paths,
-  ).trimEnd();
-  if (!paths.includes(path)) throw new Error();
-  return JSON.parse(git("show", `${before}:${path}`));
+  return JSON.parse(
+    git("show", `${before}:infra/workers-builds/workers-builds.json`),
+  );
 }
 
 export async function check(

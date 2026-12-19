@@ -211,7 +211,7 @@ for (const mode of [
   });
 }
 
-test("protected push reads exactly one declaration from the previous commit", async (t) => {
+test("protected push reads the declaration from the pre-push ancestor", async (t) => {
   const cwd = process.cwd();
   const dir = mkdtempSync(join(tmpdir(), "builds-history-"));
   t.after(() => {
@@ -222,14 +222,11 @@ test("protected push reads exactly one declaration from the previous commit", as
   const git = (...args) =>
     execFileSync("git", args, { encoding: "utf8" }).trim();
   git("init", "-q", "--initial-branch=main");
-  const legacy = "workers-builds.json";
   const current = "infra/workers-builds/workers-builds.json";
   mkdirSync("infra/workers-builds", { recursive: true });
-  function commit(files) {
-    for (const path of [legacy, current]) {
-      if (path in files) writeFileSync(path, JSON.stringify(files[path]));
-      else rmSync(path, { force: true });
-    }
+  function commit(declaration) {
+    if (declaration) writeFileSync(current, JSON.stringify(declaration));
+    else rmSync(current, { force: true });
     git("add", "-A");
     git(
       "-c",
@@ -247,16 +244,19 @@ test("protected push reads exactly one declaration from the previous commit", as
 
   const changed = structuredClone(config);
   changed.expected.root_directory = "/previous";
-  for (const [files, code, sequence, actual = config] of [
-    [{ [legacy]: config }, 0, "GET"],
-    [{ [current]: config }, 0, "GET"],
-    [{ [legacy]: config }, 2, "GET", changed],
-    [{ [current]: changed }, 0, "GET PATCH GET", changed],
-    [{ [current]: config, [legacy]: config }, 2, ""],
-    [{}, 2, ""],
+  const unchanged = commit(config);
+  const previous = commit(changed);
+  const missing = commit(null);
+  const after = commit(config);
+  const descendant = commit(changed);
+  git("switch", "-q", "--detach", after);
+  for (const [before, code, sequence, actual = config] of [
+    [unchanged, 0, "GET"],
+    [unchanged, 2, "GET", changed],
+    [previous, 0, "GET PATCH GET", changed],
+    [missing, 2, ""],
+    [descendant, 2, "", changed],
   ]) {
-    const before = commit(files);
-    const after = commit({ [current]: config });
     const methods = [];
     const payload = fixture();
     const row = payload.result[0];
