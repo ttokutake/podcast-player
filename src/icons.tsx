@@ -19,8 +19,7 @@ type IconName =
   | "playlist-added"
   | "spinner"
   | "retry"
-  | "warning"
-  | "download-error";
+  | "warning";
 
 export function Icon({ name }: { name: IconName }) {
   return (
@@ -91,10 +90,10 @@ export function Icon({ name }: { name: IconName }) {
         <path d="M4 6h16m-14 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7" />
       )}
       {(name === "playlist-add" || name === "playlist-added") && (
-        <path d="M3 6h10M3 12h10M3 18h10" />
+        <path d="M3 5h16M3 11h8M3 17h6" />
       )}
-      {name === "playlist-add" && <path d="M19 1v8m-4-4h8" />}
-      {name === "playlist-added" && <path d="m15.5 6 2.5 2.5L23 3" />}
+      {name === "playlist-add" && <path d="M17 12v9m-4.5-4.5h9" />}
+      {name === "playlist-added" && <path d="m12.5 16.5 3 3 6-6" />}
       {name === "spinner" && (
         <>
           <path className="download-ring" d="M12 3a9 9 0 1 1-9 9" />
@@ -103,7 +102,6 @@ export function Icon({ name }: { name: IconName }) {
       )}
       {name === "retry" && <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />}
       {name === "warning" && <path d="M12 3 1.5 21h21L12 3Zm0 6v5m0 3h.01" />}
-      {name === "download-error" && <path d="M12 7v5m0 3h.01M4 15v4h16v-4" />}
     </svg>
   );
 }

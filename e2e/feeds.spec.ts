@@ -1030,6 +1030,56 @@ test("reorders the playlist with the drag handle and persists the order", async 
 test.describe("playlist artwork", () => {
   test.use({ hasTouch: true });
   for (const width of [320, 390]) {
+    test(`keeps the playlist icon in sync across lists and reloads at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await serveTestAudio(page);
+      await page.route("**/walk.xml", (r) =>
+        r.fulfill({
+          contentType: "application/rss+xml",
+          body: feed("朝の散歩", [1, 2]),
+        }),
+      );
+      await page.goto("/");
+      await subscribe(page, "/walk.xml", "朝の散歩");
+      await page.locator(".show-summary").tap();
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true });
+      const add = button("プレイリストに追加: 朝の散歩 2");
+      const added = button("プレイリストに追加済み: 朝の散歩 2");
+      const icon = add.or(added).locator("svg");
+      const paths = () =>
+        icon
+          .locator("path")
+          .evaluateAll((items) => items.map((item) => item.getAttribute("d")));
+      const original = await icon.boundingBox();
+      const plus = await paths();
+      await add.tap();
+      await expect(added).toBeDisabled();
+      await expect(
+        page.getByRole("img", { name: "ダウンロード済み" }),
+      ).toBeVisible();
+      const check = await paths();
+      expect(check).toHaveLength(2);
+      expect(check[0]).toBe(plus[0]);
+      expect(check[1]).not.toBe(plus[1]);
+      expect(await icon.boundingBox()).toEqual(original);
+      await button("新着").tap();
+      await page.reload();
+      await expect(added).toBeDisabled();
+      expect(await paths()).toEqual(check);
+      await expect(button("プレイリストに追加: 朝の散歩 1")).toBeEnabled();
+
+      await button("プレイリスト").tap();
+      await button("エピソードの操作: 朝の散歩 2").tap();
+      await button("プレイリストから削除: 朝の散歩 2").tap();
+      await button("削除").tap();
+      await button("新着").tap();
+      await expect(add).toBeEnabled();
+      expect(await paths()).toEqual(plus);
+    });
+
     test(`keeps status on the cover and actions at the edge at ${width}px`, async ({
       page,
     }) => {
@@ -1071,6 +1121,16 @@ test.describe("playlist artwork", () => {
         await page
           .getByRole("button", { name: `プレイリストに追加: ${name}` })
           .tap();
+      await expect(page.locator(".playlist-cover .failed")).toBeVisible();
+      await expect(page.locator(".playlist-cover .downloading")).toBeVisible();
+      const added = page.getByRole("button", {
+        name: /^プレイリストに追加済み:/,
+      });
+      await expect(added).toHaveCount(3);
+      const icons = await added
+        .locator("svg")
+        .evaluateAll((items) => items.map((item) => item.innerHTML));
+      expect(new Set(icons).size).toBe(1);
       await page
         .getByRole("button", { name: "プレイリスト", exact: true })
         .tap();

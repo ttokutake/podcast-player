@@ -44,7 +44,6 @@ export function EpisodeRow({
 }: Props) {
   const labelId = useId();
   const statusId = useId();
-  const status = canAdd ? undefined : download;
   const [dragging, setDragging] = useState(false);
   const dropMarker = useRef<HTMLElement>(null);
   useEffect(
@@ -151,21 +150,23 @@ export function EpisodeRow({
         className="episode"
         type="button"
         aria-pressed={selected}
-        aria-labelledby={status ? labelId : undefined}
-        aria-describedby={status ? statusId : undefined}
+        aria-labelledby={download ? labelId : undefined}
+        aria-describedby={download ? statusId : undefined}
         onClick={onSelect}
       >
-        {status ? (
+        {download ? (
           <span
             className="playlist-cover"
             id={statusId}
             role="img"
-            aria-label={downloadLabels[status]}
+            aria-label={downloadLabels[download]}
           >
             <Cover title={artworkTitle} url={artworkUrl} />
-            {status !== "ready" && (
-              <span className={`download-state ${status}`}>
-                <Icon name={status === "downloading" ? "spinner" : "warning"} />
+            {download !== "ready" && (
+              <span className={`download-state ${download}`}>
+                <Icon
+                  name={download === "downloading" ? "spinner" : "warning"}
+                />
               </span>
             )}
           </span>
@@ -192,26 +193,11 @@ export function EpisodeRow({
                 : `プレイリストに追加: ${item.title}`
             }
             disabled={added}
-            aria-busy={download === "downloading"}
             title={download && downloadLabels[download]}
-            className={
-              download === "downloading"
-                ? "episode-action downloading"
-                : "episode-action"
-            }
+            className="episode-action"
             onClick={onPlaylistChange}
           >
-            <Icon
-              name={
-                download === "downloading"
-                  ? "spinner"
-                  : download === "failed"
-                    ? "download-error"
-                    : added
-                      ? "playlist-added"
-                      : "playlist-add"
-              }
-            />
+            <Icon name={added ? "playlist-added" : "playlist-add"} />
           </button>
         ) : (
           <PlaylistActions
