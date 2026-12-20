@@ -39,6 +39,8 @@ jobs:
         run: pnpm lint
       - name: Type check
         run: pnpm typecheck
+      - name: Check for unused files
+        run: pnpm check:files
       - name: Unit and integration tests with coverage
         run: pnpm test:coverage
   e2e:
