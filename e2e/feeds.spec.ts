@@ -343,9 +343,7 @@ test("removing a playing show clears its files and persists removal", async ({
   ]);
 });
 
-test("resumes the playlist after reload and closes the player at the end", async ({
-  page,
-}) => {
+async function openQueue(page: Page) {
   await serveTestAudio(page);
   await page.route("**/queue-feed.xml", (route) =>
     route.fulfill({
@@ -370,6 +368,100 @@ test("resumes the playlist after reload and closes the player at the end", async
   await expect(
     list.getByRole("img", { name: "ダウンロード済み", exact: true }),
   ).toHaveCount(4);
+  return { list, player };
+}
+
+for (const outcome of ["pending", "denied", "interrupted"] as const) {
+  test(`requests the next track before saving even when play is ${outcome}`, async ({
+    page,
+  }) => {
+    const { list, player } = await openQueue(page);
+    const audio = player.locator("audio");
+    await list.getByRole("button", { name: /^連続再生 2/ }).click();
+    await expect(audio).toHaveJSProperty("duration", 24);
+    await expect(audio).toHaveJSProperty("paused", false);
+    const order = await audio.evaluate((media: HTMLAudioElement, result) => {
+      const src = media.src;
+      const play = media.play.bind(media);
+      const events: string[] = [];
+      const save = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && (media.ended || media.src !== src))
+          events.push(key);
+        save.call(this, key, value);
+      };
+      return new Promise<string[]>((resolve) => {
+        media.play = () => {
+          media.play = play;
+          Storage.prototype.setItem = save;
+          events.push(
+            media.src !== src && media.src.startsWith("blob:")
+              ? "next"
+              : "wrong source",
+          );
+          resolve(events);
+          if (result === "pending") return new Promise<void>(() => {});
+          if (result === "denied")
+            return Promise.reject(new DOMException("", "NotAllowedError"));
+          const request = play();
+          media.pause();
+          return request;
+        };
+        media.currentTime = media.duration - 0.1;
+      });
+    }, outcome);
+    expect(order).toEqual(["next"]);
+    await expect(player.getByRole("heading")).toHaveText("連続再生 3");
+    await expect(list.locator("li strong")).toHaveText([
+      "連続再生 1",
+      "連続再生 3",
+      "連続再生 4",
+    ]);
+    const state = () =>
+      page.evaluate(() => {
+        const playback = JSON.parse(
+          localStorage.getItem("podcast-player:v1") ?? "{}",
+        );
+        const queue = JSON.parse(
+          localStorage.getItem("podcast-player:playlist:v1") ?? "[]",
+        );
+        const retained = JSON.parse(
+          localStorage.getItem("podcast-player:audio-retention:v1") ?? "{}",
+        );
+        return {
+          selected: playback.episodeId === queue[1].id,
+          completed: Object.keys(retained).map((id) => playback.episodes[id]),
+        };
+      });
+    await expect.poll(state).toEqual({
+      selected: true,
+      completed: [{ position: 0, played: true }],
+    });
+    await list
+      .getByRole("button", { name: "並べ替え: 連続再生 1" })
+      .press("ArrowDown");
+    await player.getByRole("button", { name: "再生", exact: true }).click();
+    await player.getByRole("button", { name: "一時停止", exact: true }).click();
+    await player.getByRole("heading").getByRole("button").click();
+    await player.getByRole("button", { name: "10秒進む" }).click();
+    await page.reload();
+    await expect
+      .poll(() =>
+        audio.evaluate((media: HTMLAudioElement) => media.currentTime),
+      )
+      .toBeGreaterThanOrEqual(10);
+    await expect(list.locator("li strong")).toHaveText([
+      "連続再生 3",
+      "連続再生 1",
+      "連続再生 4",
+    ]);
+  });
+}
+
+test("resumes the playlist after reload and closes the player at the end", async ({
+  page,
+}) => {
+  const { list, player } = await openQueue(page);
   const playing = player.getByRole("button", { name: "一時停止", exact: true });
   await list.getByRole("button", { name: /^連続再生 2/ }).click();
   await expect(player.getByRole("heading")).toHaveText("連続再生 2");
