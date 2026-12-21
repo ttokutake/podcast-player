@@ -10,6 +10,7 @@ import {
 import type { Download } from "./download-manager";
 import { clampPosition, nextIndexAfterRemoval } from "./playback-rules";
 import { type PlaybackState, readPlayback, writePlayback } from "./storage";
+import { useNextAudio } from "./use-next-audio";
 
 export function usePlayback(
   shows: Show[],
@@ -30,12 +31,21 @@ export function usePlayback(
   const nextPlaylistIndex = useRef<number | null>(null);
   const markedWhileSelected = useRef(false);
   const [playing, setPlaying] = useState(false);
+  const [preloading, setPreloading] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState("");
   const [audioSource, setAudioSource] = useState<string>();
-  const selectedItem = playlist.find((item) => item.id === episode?.id);
+  const selectedIndex = playlist.findIndex((item) => item.id === episode?.id);
+  const selectedItem = selectedIndex < 0 ? undefined : playlist[selectedIndex];
   const selectedDownload = downloadFor(selectedItem);
+  const upcoming =
+    preloading && selectedItem ? playlist[selectedIndex + 1] : undefined;
+  const upcomingDownload = downloadFor(upcoming);
+  const takeAudioSource = useNextAudio(
+    upcoming?.id,
+    upcomingDownload?.status === "ready" ? upcomingDownload.blob : undefined,
+  );
 
   function downloadFor(item: PlaylistEpisode | undefined) {
     if (item && !item.downloadReleased) return downloads.get(item.id);
@@ -87,6 +97,7 @@ export function usePlayback(
 
   function resetControls() {
     setPlaying(false);
+    setPreloading(false);
     setDuration(0);
     setPosition(0);
     setError("");
@@ -105,7 +116,7 @@ export function usePlayback(
       setEpisode(item);
       setAudioSource(
         download?.status === "ready"
-          ? URL.createObjectURL(download.blob)
+          ? takeAudioSource(item.id, download.blob)
           : undefined,
       );
       resetControls();
@@ -203,7 +214,7 @@ export function usePlayback(
 
   async function startCurrentPlayback() {
     if (!selectedItem || selectedDownload?.status !== "ready") return false;
-    nextPlaylistIndex.current ??= playlist.indexOf(selectedItem) + 1;
+    nextPlaylistIndex.current ??= selectedIndex + 1;
     if (!audioSource) {
       flushSync(() => {
         setAudioSource(URL.createObjectURL(selectedDownload.blob));
@@ -271,6 +282,8 @@ export function usePlayback(
   }, []);
 
   function pause(media: HTMLAudioElement) {
+    // The terminal pause precedes ended. Keep the prepared source until handoff.
+    if (!media.ended) setPreloading(false);
     setPlaying(false);
     if (media.readyState > 0) remember(media.currentTime, true);
   }
@@ -309,6 +322,7 @@ export function usePlayback(
   function mediaError(media: HTMLAudioElement) {
     if (!media.getAttribute("src")) return;
     setPlaying(false);
+    setPreloading(false);
     setError("音声を読み込めませんでした。");
   }
 
@@ -355,6 +369,7 @@ export function usePlayback(
       markedWhileSelected.current = false;
       setPlaying(true);
     },
+    prepareNext: () => setPreloading(audio.current?.paused === false),
     pause,
     endPlayback,
     mediaError,

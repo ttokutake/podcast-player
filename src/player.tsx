@@ -165,6 +165,7 @@ export function Player({
           player.remember(currentTarget.currentTime, true)
         }
         onPlay={player.play}
+        onPlaying={player.prepareNext}
         onPause={({ currentTarget }) => player.pause(currentTarget)}
         onEnded={() => {
           if (player.endPlayback()) {
