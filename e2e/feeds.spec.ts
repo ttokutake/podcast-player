@@ -5,11 +5,15 @@ import { serveTestAudio, wave } from "./audio-fixture";
 
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
-function feed(title: string, days: number[]) {
+function feed(
+  title: string,
+  days: number[],
+  audioUrl: (day: number) => string = () => "/test-audio.wav",
+) {
   return `<rss version="2.0" xmlns:pod="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>${title}</title>${days
     .map(
       (day) =>
-        `<item><title>${title} ${day}</title><guid>${day}</guid><pubDate>${new Date(Date.UTC(2026, 0, day)).toUTCString()}</pubDate><enclosure url="/test-audio.wav" type="audio/wav"/>${day % 2 ? `<pod:episode>${day + 100}</pod:episode>` : ""}</item>`,
+        `<item><title>${title} ${day}</title><guid>${day}</guid><pubDate>${new Date(Date.UTC(2026, 0, day)).toUTCString()}</pubDate><enclosure url="${audioUrl(day)}" type="audio/wav"/>${day % 2 ? `<pod:episode>${day + 100}</pod:episode>` : ""}</item>`,
     )
     .join("")}</channel></rss>`;
 }
@@ -344,11 +348,18 @@ test("removing a playing show clears its files and persists removal", async ({
 });
 
 async function openQueue(page: Page) {
-  await serveTestAudio(page);
+  await page.route("**/queue-*.wav", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const day = Number(path.match(/queue-(\d+)\.wav/)?.[1]);
+    const body = Buffer.from(wave);
+    body[44] = day;
+    body[body.length - 1] = day;
+    return route.fulfill({ contentType: "audio/wav", body });
+  });
   await page.route("**/queue-feed.xml", (route) =>
     route.fulfill({
       contentType: "application/rss+xml",
-      body: feed("連続再生", [1, 2, 3, 4]),
+      body: feed("連続再生", [1, 2, 3, 4], (day) => `/queue-${day}.wav`),
     }),
   );
   await page.goto("/");
@@ -370,6 +381,113 @@ async function openQueue(page: Page) {
   ).toHaveCount(4);
   return { list, player };
 }
+
+test("prepares only the next saved audio, discards stale URLs and hands off offline", async ({
+  page,
+  context,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (/\.wav$|\/api\/podcast-audio$/.test(request.url()))
+      requests.push(request.url());
+  });
+  const { list, player } = await openQueue(page);
+  await context.setOffline(true);
+  const audio = player.locator("audio");
+  const observed = await page.evaluateHandle(() => {
+    const urls = new Set<string>();
+    const sizes: number[] = [];
+    const create = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    const read = FileReader.prototype.readAsArrayBuffer;
+    URL.createObjectURL = (blob) => {
+      const url = create(blob);
+      urls.add(url);
+      return url;
+    };
+    URL.revokeObjectURL = (url) => {
+      revoke(url);
+      urls.delete(url);
+    };
+    FileReader.prototype.readAsArrayBuffer = function (blob) {
+      sizes.push(blob.size);
+      read.call(this, blob);
+    };
+    return { urls, sizes };
+  });
+  const urls = () => observed.evaluate((state) => [...state.urls]);
+  await list.getByRole("button", { name: /^連続再生 2/ }).click();
+  await expect.poll(urls).toHaveLength(2);
+  const [current, oldNext] = await urls();
+  await expect(audio).toHaveJSProperty("src", current);
+  expect(await observed.evaluate((state) => state.sizes)).toEqual([64 * 1024]);
+  await player.getByRole("button", { name: "一時停止", exact: true }).click();
+  await expect.poll(urls).toEqual([current]);
+  await player.getByRole("button", { name: "再生", exact: true }).click();
+  await expect.poll(urls).toHaveLength(2);
+  const [, resumedNext] = await urls();
+  expect(resumedNext).not.toBe(oldNext);
+  await list
+    .getByRole("button", { name: "並べ替え: 連続再生 4" })
+    .press("ArrowUp");
+  await expect.poll(urls).not.toContain(resumedNext);
+  await expect.poll(urls).toHaveLength(2);
+  const [, next] = await urls();
+  await expect(audio).toHaveJSProperty("src", current);
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = a.duration - 0.15;
+  });
+  await expect(player.getByRole("heading")).toHaveText("連続再生 4");
+  await expect(audio).toHaveJSProperty("src", next);
+  await expect
+    .poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime))
+    .toBeGreaterThan(0.2);
+  const bytes = await audio.evaluate(async (a: HTMLAudioElement) => {
+    const data = new Uint8Array(await (await fetch(a.src)).arrayBuffer());
+    return [data.length, data[44], data.at(-1)];
+  });
+  expect(bytes).toEqual([wave.length, 4, 4]);
+  await list.getByRole("button", { name: /^連続再生 3/ }).click();
+  await expect.poll(urls).toHaveLength(1);
+  await expect(player.getByRole("heading")).toHaveText("連続再生 3");
+  expect(requests).toHaveLength(4);
+});
+
+test("a late cache hit cannot auto-start the next episode", async ({
+  page,
+}) => {
+  const { list, player } = await openQueue(page);
+  await page.addInitScript(() => {
+    const match = Cache.prototype.match;
+    Cache.prototype.match = async function (request, options) {
+      const key = new URL(
+        request instanceof Request ? request.url : request,
+      ).searchParams.get("episode");
+      if (key && JSON.parse(key)[1] === "3") {
+        await new Promise((resolve) =>
+          window.addEventListener("release-cache", resolve, { once: true }),
+        );
+      }
+      return match.call(this, request, options);
+    };
+  });
+  await page.reload();
+  await expect(list.getByRole("img", { name: "ダウンロード済み" })).toHaveCount(
+    3,
+  );
+  await list.getByRole("button", { name: /^連続再生 2/ }).click();
+  const audio = player.locator("audio");
+  await expect(audio).toHaveJSProperty("duration", 24);
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = a.duration - 0.15;
+  });
+  await expect(player.getByRole("heading")).toHaveText("連続再生 3");
+  await expect(audio).not.toHaveAttribute("src");
+  await page.evaluate(() => window.dispatchEvent(new Event("release-cache")));
+  await expect(audio).toHaveJSProperty("duration", 24);
+  await expect(audio).toHaveJSProperty("paused", true);
+  await expect(audio).toHaveJSProperty("currentTime", 0);
+});
 
 for (const outcome of ["pending", "denied", "interrupted"] as const) {
   test(`requests the next track before saving even when play is ${outcome}`, async ({
