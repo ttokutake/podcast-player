@@ -62,7 +62,13 @@ export function usePlayback(
   }
 
   function remember(time: number, exact = false) {
-    if (!episode || loadedEpisode.current !== episode.id) return;
+    // The terminal timeupdate and pause precede ended, which saves completion.
+    if (
+      !episode ||
+      loadedEpisode.current !== episode.id ||
+      audio.current?.ended
+    )
+      return;
     setPosition(time);
     const state = current.current;
     const history = state.episodes[episode.id];
@@ -87,7 +93,6 @@ export function usePlayback(
   }
 
   function loadEpisode(item: Episode) {
-    if (item.id === episode?.id) return;
     if (audio.current && duration > 0)
       remember(audio.current.currentTime, true);
     loadedEpisode.current = null;
@@ -97,7 +102,6 @@ export function usePlayback(
     );
     // Commit the new source within the click so play() can use the user gesture.
     flushSync(() => {
-      update({ ...current.current, episodeId: item.id });
       setEpisode(item);
       setAudioSource(
         download?.status === "ready"
@@ -113,11 +117,13 @@ export function usePlayback(
     if (fromPlaylist) {
       nextPlaylistIndex.current =
         playlist.findIndex(({ id }) => id === item.id) + 1;
-      if (item.id === episode?.id) return startCurrentPlayback();
     } else if (item.id !== episode?.id) {
       nextPlaylistIndex.current = null;
     }
+    if (item.id === episode?.id)
+      return fromPlaylist ? startCurrentPlayback() : undefined;
     loadEpisode(item);
+    update({ ...current.current, episodeId: item.id });
     if (fromPlaylist) return playAudio();
   }
 
@@ -271,13 +277,25 @@ export function usePlayback(
 
   function endPlayback() {
     if (!episode || loadedEpisode.current !== episode.id) return;
-    setPlaying(false);
     // Do not save the outgoing track’s final time while loading the next one.
     loadedEpisode.current = null;
-    setEpisodePlayed(episode.id, true);
     const index = nextPlaylistIndex.current;
     const next = index === null ? undefined : playlist[index];
     nextPlaylistIndex.current = index !== null && next ? index + 1 : null;
+    if (next) {
+      loadEpisode(next);
+      // Request playback before synchronous writes. Never wait for play() to settle.
+      void playAudio();
+    } else {
+      closePlayer();
+    }
+    update({
+      episodeId: next?.id ?? "",
+      episodes: {
+        ...current.current.episodes,
+        [episode.id]: { position: 0, played: true },
+      },
+    });
     if (selectedItem) {
       const remaining = playlist.filter(({ id }) => id !== episode.id);
       if (savePlaylist(remaining)) {
@@ -285,14 +303,7 @@ export function usePlayback(
         playlistChanged(remaining);
       }
     }
-    if (next) {
-      loadEpisode(next);
-      void playAudio();
-      return false;
-    }
-    closePlayer();
-    update({ ...current.current, episodeId: "" });
-    return true;
+    return !next;
   }
 
   function mediaError(media: HTMLAudioElement) {
