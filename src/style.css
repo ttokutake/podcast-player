@@ -280,6 +280,18 @@ details[open] .show-summary::before {
   color: var(--ink);
   box-shadow: 0 16px 56px #182d2438;
 }
+.details-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.details-dialog .episode-description {
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  line-height: 1.7;
+  font-size: 1rem;
+  color: var(--ink);
+}
 .delete-dialog::backdrop {
   background: #12251e66;
 }
@@ -384,7 +396,7 @@ details[open] .show-summary::before {
 }
 .episode-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 88px;
+  grid-template-columns: minmax(0, 1fr) 44px;
   align-items: start;
   border-bottom: 1px solid var(--line);
 }
@@ -393,7 +405,7 @@ details[open] .show-summary::before {
 }
 .episode-actions {
   display: grid;
-  grid-template-columns: repeat(2, 44px);
+  grid-template-columns: 44px;
   align-self: center;
 }
 .episode-action {
@@ -405,9 +417,6 @@ details[open] .show-summary::before {
   border-radius: 0.45rem;
   background: transparent;
   color: var(--green);
-}
-.episode-action[data-played] {
-  color: var(--muted);
 }
 .episode-action .icon {
   inline-size: 1.25rem;
@@ -675,12 +684,6 @@ input[type="range"] {
   box-shadow: 0 0.2rem 0.65rem #182d2440;
 }
 
-.playlist .episode-actions {
-  grid-template-columns: 44px;
-}
-.playlist .episode-row {
-  grid-template-columns: minmax(0, 1fr) 44px;
-}
 .playlist .episode-row:has(.reorder-handle) {
   grid-template-columns: 44px minmax(0, 1fr) 44px;
 }

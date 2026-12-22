@@ -10,13 +10,9 @@ type IconName =
   | "pause"
   | "back"
   | "forward"
-  | "check"
-  | "undo"
   | "more"
   | "copy"
   | "trash"
-  | "playlist-add"
-  | "playlist-added"
   | "spinner"
   | "retry"
   | "warning";
@@ -75,8 +71,6 @@ export function Icon({ name }: { name: IconName }) {
           </text>
         </>
       )}
-      {name === "check" && <path d="m5 12 4.5 4.5L19 7" />}
-      {name === "undo" && <path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2" />}
       {name === "more" && (
         <path d="M5 12h.01m7 0h.01m7 0h.01" strokeWidth="3" />
       )}
@@ -89,11 +83,6 @@ export function Icon({ name }: { name: IconName }) {
       {name === "trash" && (
         <path d="M4 6h16m-14 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7" />
       )}
-      {(name === "playlist-add" || name === "playlist-added") && (
-        <path d="M3 5h16M3 11h8M3 17h6" />
-      )}
-      {name === "playlist-add" && <path d="M17 12v9m-4.5-4.5h9" />}
-      {name === "playlist-added" && <path d="m12.5 16.5 3 3 6-6" />}
       {name === "spinner" && (
         <>
           <path className="download-ring" d="M12 3a9 9 0 1 1-9 9" />

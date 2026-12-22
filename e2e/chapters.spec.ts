@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { serveTestAudio } from "./audio-fixture";
+import { chooseEpisodeAction } from "./episode-menu";
 
 test.use({ viewport: { width: 360, height: 800 }, hasTouch: true });
 const jsonUrl = "https://chapters.example.org/one.json";
@@ -38,13 +39,7 @@ async function prepare(page: Page) {
     .fill(new URL("/show.xml", page.url()).href);
   await page.getByRole("button", { name: "登録", exact: true }).click();
   await page.locator("summary").getByText("音の手帳").click();
-  for (const [title] of entries)
-    await page
-      .getByRole("button", {
-        name: `プレイリストに追加: ${title}`,
-        exact: true,
-      })
-      .click();
+  for (const [title] of entries) await chooseEpisodeAction(page, title);
 }
 function controls(page: Page) {
   const player = page.getByRole("region", { name: "プレイヤー" });
