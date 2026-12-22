@@ -531,6 +531,42 @@ test("blocks playlist additions on a reported cellular connection", async ({
   ).toHaveCount(0);
 });
 
+test("removing another episode from the show on cellular keeps playback running", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await serveTestAudio(page);
+  await openTestShow(page);
+  const morning = "朝のエピソード";
+  const evening = "夕方のエピソード";
+  await chooseEpisodeAction(page, morning);
+  await chooseEpisodeAction(page, evening);
+  await expect(page.getByRole("img", { name: "ダウンロード済み" })).toHaveCount(
+    2,
+  );
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("再生").click();
+  const audio = page.locator("audio");
+  const position = () =>
+    audio.evaluate((media: HTMLAudioElement) => media.currentTime);
+  await expect.poll(position).toBeGreaterThan(0.2);
+  const source = await audio.getAttribute("src");
+  await reportCellular(page);
+  await chooseEpisodeAction(page, evening, `プレイリストから削除: ${evening}`);
+  await expect(page.getByRole("dialog")).toContainText(evening);
+  await button("削除").click();
+  await expect(page.getByText("プレイリストから削除しました。")).toBeVisible();
+  const afterRemoval = await position();
+  await expect.poll(position).toBeGreaterThan(afterRemoval + 0.2);
+  expect(await audio.getAttribute("src")).toBe(source);
+  await chooseEpisodeAction(page, evening);
+  await expect(page.getByText("WiFiに接続してください")).toBeVisible();
+  await button("プレイリスト").click();
+  await expect(page.locator(".playlist li strong")).toHaveText([morning]);
+  await expect(audio).toHaveJSProperty("paused", false);
+});
+
 test("closes the player when the selected episode is removed while paused", async ({
   page,
 }) => {

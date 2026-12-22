@@ -808,8 +808,8 @@ test.describe("mobile layout", () => {
       .click();
     await moreButton.click();
     await expect(
-      page.getByRole("button", { name: "プレイリストに追加済み" }),
-    ).toBeDisabled();
+      page.getByRole("button", { name: /^プレイリストから削除:/ }),
+    ).toBeEnabled();
     await page.keyboard.press("Escape");
     const showAll = region.getByRole("button", {
       name: "すべて表示",
@@ -1260,7 +1260,7 @@ test.describe("playlist artwork", () => {
       await page.locator(".show-summary").tap();
       const menu = button("エピソードの操作: 朝の散歩 2");
       const add = button("プレイリストに追加");
-      const added = button("プレイリストに追加済み");
+      const remove = button("プレイリストから削除: 朝の散歩 2");
       await expect(menu.locator("svg")).toBeVisible();
       await menu.tap();
       await expectTextMenu([
@@ -1273,17 +1273,22 @@ test.describe("playlist artwork", () => {
         page.getByRole("img", { name: "ダウンロード済み" }),
       ).toBeVisible();
       await menu.tap();
-      await expect(added).toBeDisabled();
-      await page.keyboard.press("Escape");
+      const queuedLabels = [
+        "詳細を見る",
+        "プレイリストから削除",
+        "再生済みにする",
+      ];
+      await expectTextMenu(queuedLabels);
+      await remove.tap();
+      const dialog = page.getByRole("dialog", { name: "削除して良いですか？" });
+      await expect(dialog).toContainText("朝の散歩 2");
+      await button("キャンセル").tap();
+      await expect(menu).toBeFocused();
       await button("新着").tap();
       await page.reload();
       await menu.tap();
-      await expectTextMenu([
-        "詳細を見る",
-        "プレイリストに追加済み",
-        "再生済みにする",
-      ]);
-      await expect(added).toBeDisabled();
+      await expectTextMenu(queuedLabels);
+      await expect(remove).toBeEnabled();
       const zoom = await page.addStyleTag({
         content: "html { font-size: 200% }",
       });
@@ -1299,7 +1304,19 @@ test.describe("playlist artwork", () => {
           ),
       ).toBe(true);
       await zoom.evaluate((style) => style.parentNode?.removeChild(style));
-      await page.keyboard.press("Escape");
+      await remove.tap();
+      await expect(dialog).toContainText("朝の散歩 2");
+      await button("削除").tap();
+      await expect(
+        page.getByText("プレイリストから削除しました。"),
+      ).toBeVisible();
+      await page.reload();
+      await menu.tap();
+      await expect(add).toBeEnabled();
+      await add.tap();
+      await expect(
+        page.getByRole("img", { name: "ダウンロード済み" }),
+      ).toBeVisible();
       await button("エピソードの操作: 朝の散歩 1").tap();
       await expect(add).toBeEnabled();
       await page.keyboard.press("Escape");
@@ -1310,7 +1327,7 @@ test.describe("playlist artwork", () => {
         "プレイリストから削除",
       ]);
       expect(playlistWidth).toBeGreaterThan(showWidth);
-      await button("プレイリストから削除: 朝の散歩 2").tap();
+      await remove.tap();
       await button("削除").tap();
       await button("新着").tap();
       await menu.tap();
@@ -1362,8 +1379,11 @@ test.describe("playlist artwork", () => {
           .getByRole("button", { name: `エピソードの操作: ${name}` })
           .tap();
         await expect(
-          page.getByRole("button", { name: "プレイリストに追加済み" }),
-        ).toBeDisabled();
+          page.getByRole("button", {
+            name: `プレイリストから削除: ${name}`,
+            exact: true,
+          }),
+        ).toBeEnabled();
         await page.keyboard.press("Escape");
       }
       await page
