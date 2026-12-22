@@ -1228,13 +1228,31 @@ test.describe("playlist artwork", () => {
         page.getByRole("button", { name, exact: true });
       const expectTextMenu = async (labels: string[]) => {
         const popover = page.locator(":popover-open");
-        await expect(popover.locator("button")).toHaveText(labels);
+        const items = popover.locator("button");
+        await expect(items).toHaveText(labels);
         await expect(popover.locator("svg")).toHaveCount(0);
+        await expect(popover).toBeInViewport({ ratio: 1 });
+        // The longest label should fill the button's content box.
+        const gaps = await items.evaluateAll((buttons) =>
+          buttons.map((button) => {
+            const text = document.createRange();
+            text.selectNodeContents(button);
+            const style = getComputedStyle(button);
+            return (
+              button.clientWidth -
+              Number.parseFloat(style.paddingInlineStart) -
+              Number.parseFloat(style.paddingInlineEnd) -
+              text.getBoundingClientRect().width
+            );
+          }),
+        );
+        expect(Math.abs(Math.min(...gaps))).toBeLessThan(1);
+        return (await popover.boundingBox())?.width ?? 0;
       };
       const showMenu = button("番組の操作: 朝の散歩");
       await expect(showMenu.locator("svg")).toBeVisible();
       await showMenu.tap();
-      await expectTextMenu(["RSS URLをコピー", "番組を削除"]);
+      const showWidth = await expectTextMenu(["RSS URLをコピー", "番組を削除"]);
       await button("番組を削除: 朝の散歩").tap();
       await button("キャンセル").tap();
       await expect(showMenu).toBeFocused();
@@ -1265,13 +1283,32 @@ test.describe("playlist artwork", () => {
         "再生済みにする",
       ]);
       await expect(added).toBeDisabled();
+      const zoom = await page.addStyleTag({
+        content: "html { font-size: 200% }",
+      });
+      await expect(page.locator(":popover-open")).toBeInViewport({ ratio: 1 });
+      expect(
+        await page
+          .locator(":popover-open button")
+          .evaluateAll((items) =>
+            items.every(
+              (item) =>
+                item.clientHeight >= 44 && item.scrollWidth <= item.clientWidth,
+            ),
+          ),
+      ).toBe(true);
+      await zoom.evaluate((style) => style.parentNode?.removeChild(style));
       await page.keyboard.press("Escape");
       await button("エピソードの操作: 朝の散歩 1").tap();
       await expect(add).toBeEnabled();
       await page.keyboard.press("Escape");
       await button("プレイリスト").tap();
       await menu.tap();
-      await expectTextMenu(["音声を再ダウンロード", "プレイリストから削除"]);
+      const playlistWidth = await expectTextMenu([
+        "音声を再ダウンロード",
+        "プレイリストから削除",
+      ]);
+      expect(playlistWidth).toBeGreaterThan(showWidth);
       await button("プレイリストから削除: 朝の散歩 2").tap();
       await button("削除").tap();
       await button("新着").tap();
