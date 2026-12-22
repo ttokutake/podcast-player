@@ -13,7 +13,7 @@ type Props = {
   details: string;
   artworkUrl?: string;
   artworkTitle: string;
-  canAdd: boolean;
+  playlistView: boolean;
   added: boolean;
   download?: DownloadStatus;
   selected: boolean;
@@ -32,7 +32,7 @@ export function EpisodeRow(props: Props) {
     details,
     artworkUrl,
     artworkTitle,
-    canAdd,
+    playlistView,
     download,
     selected,
     playing,
@@ -96,7 +96,7 @@ export function EpisodeRow(props: Props) {
     <li
       className="episode-row"
       data-selected={selected || undefined}
-      data-playlist-id={canAdd ? undefined : item.id}
+      data-playlist-id={playlistView ? item.id : undefined}
       data-dragging={dragging || undefined}
     >
       {onMove && (
@@ -187,7 +187,7 @@ export function EpisodeRow(props: Props) {
 
 function EpisodeActions({
   item,
-  canAdd,
+  playlistView,
   added,
   played,
   download,
@@ -217,43 +217,34 @@ function EpisodeActions({
         <Icon name="more" />
       </button>
       <div ref={actions} id={id} className="show-actions" popover="auto">
-        {canAdd ? (
-          <>
-            <button
-              type="button"
-              onClick={() => choose(() => setShowDetails(true))}
-            >
-              詳細を見る
-            </button>
-            <button
-              type="button"
-              disabled={added}
-              onClick={() => choose(onPlaylistChange)}
-            >
-              {added ? "プレイリストに追加済み" : "プレイリストに追加"}
-            </button>
-            <button type="button" onClick={() => choose(onTogglePlayed)}>
-              {played ? "未再生に戻す" : "再生済みにする"}
-            </button>
-          </>
+        {playlistView ? (
+          <button
+            type="button"
+            disabled={!download || download === "downloading"}
+            onClick={() => choose(onRedownload)}
+          >
+            音声を再ダウンロード
+          </button>
         ) : (
-          <>
-            <button
-              type="button"
-              disabled={!download || download === "downloading"}
-              onClick={() => choose(onRedownload)}
-            >
-              音声を再ダウンロード
-            </button>
-            <button
-              type="button"
-              className="danger-action"
-              aria-label={`プレイリストから削除: ${title}`}
-              onClick={() => choose(onPlaylistChange)}
-            >
-              プレイリストから削除
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => choose(() => setShowDetails(true))}
+          >
+            詳細を見る
+          </button>
+        )}
+        <button
+          type="button"
+          className={added ? "danger-action" : undefined}
+          aria-label={added ? `プレイリストから削除: ${title}` : undefined}
+          onClick={() => choose(onPlaylistChange)}
+        >
+          {added ? "プレイリストから削除" : "プレイリストに追加"}
+        </button>
+        {!playlistView && (
+          <button type="button" onClick={() => choose(onTogglePlayed)}>
+            {played ? "未再生に戻す" : "再生済みにする"}
+          </button>
         )}
       </div>
       {showDetails && (

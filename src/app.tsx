@@ -171,7 +171,7 @@ export function App() {
         details={details}
         artworkUrl={show?.artworkUrl}
         artworkTitle={show?.title ?? item.title}
-        canAdd={view !== "playlist"}
+        playlistView={view === "playlist"}
         added={Boolean(queued)}
         download={
           queued && !queued.downloadReleased
@@ -189,7 +189,7 @@ export function App() {
             : undefined
         }
         onPlaylistChange={() => {
-          if (view === "playlist") {
+          if (queued) {
             setPendingAction({ kind: "episode", episode: item });
             return;
           }
