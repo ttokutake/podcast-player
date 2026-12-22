@@ -9,40 +9,6 @@ import { escapeBareRssAmpersands } from "./rss-text";
 
 const itunesNamespace = "http://www.itunes.com/dtds/podcast-1.0.dtd";
 
-function episodeDescription(item: Element) {
-  const element =
-    item.querySelector(":scope > description") ??
-    item.getElementsByTagNameNS(itunesNamespace, "summary")[0];
-  if (!element) return;
-  const raw = (
-    element.childElementCount ? element.innerHTML : element.textContent
-  )?.trim();
-  if (!raw) return;
-  let text = raw.slice(0, 32768);
-  // Use the browser's safe HTML parser in an inert template. Older browsers
-  // keep the source as literal text. No feed nodes enter the live document.
-  if (/[<&]/.test(text)) {
-    const template = document.createElement("template");
-    if ("setHTML" in template && typeof template.setHTML === "function") {
-      template.setHTML(text);
-      const fragment = template.content;
-      for (const node of fragment.querySelectorAll(
-        "br, p, div, li, h1, h2, h3, h4, h5, h6",
-      ))
-        node.after("\n");
-      text = fragment.textContent ?? "";
-    }
-  }
-  text = text
-    .replace(/\r\n?/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  if (!text) return;
-  return text.length > 4096
-    ? `${text.slice(0, 4095).replace(/[\uD800-\uDBFF]$/, "")}…`
-    : text;
-}
-
 async function fetchFeed(url: string) {
   const options = {
     credentials: "omit",
@@ -118,7 +84,6 @@ export async function loadShow(
             "タイトルなし",
           publishedAt: Number.isFinite(date) ? date : 0,
           episodeNumber: Number.isSafeInteger(number) ? number : undefined,
-          description: episodeDescription(item),
           chapters: chapterSource(item, baseUrl),
         });
       }

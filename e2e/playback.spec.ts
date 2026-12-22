@@ -127,11 +127,6 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   const readAudioPosition = () =>
     audio.evaluate((media: HTMLAudioElement) => media.currentTime);
   await expect.poll(readAudioPosition).toBeGreaterThan(0.2);
-  const beforeDetails = await readAudioPosition();
-  await chooseEpisodeAction(page, "夕方のエピソード", "詳細を見る");
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect.poll(readAudioPosition).toBeGreaterThan(beforeDetails);
-  await page.getByRole("button", { name: "閉じる", exact: true }).click();
   await details.click();
   await expect(slider).toBeHidden();
   await expect(page.locator("audio")).toHaveJSProperty("paused", false);

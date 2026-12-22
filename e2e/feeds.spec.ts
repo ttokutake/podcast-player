@@ -1263,21 +1263,13 @@ test.describe("playlist artwork", () => {
       const remove = button("プレイリストから削除: 朝の散歩 2");
       await expect(menu.locator("svg")).toBeVisible();
       await menu.tap();
-      await expectTextMenu([
-        "詳細を見る",
-        "プレイリストに追加",
-        "再生済みにする",
-      ]);
+      await expectTextMenu(["プレイリストに追加", "再生済みにする"]);
       await add.tap();
       await expect(
         page.getByRole("img", { name: "ダウンロード済み" }),
       ).toBeVisible();
       await menu.tap();
-      const queuedLabels = [
-        "詳細を見る",
-        "プレイリストから削除",
-        "再生済みにする",
-      ];
+      const queuedLabels = ["プレイリストから削除", "再生済みにする"];
       await expectTextMenu(queuedLabels);
       await remove.tap();
       const dialog = page.getByRole("dialog", { name: "削除して良いですか？" });

@@ -67,10 +67,7 @@ export function App() {
 
   function addEpisode(item: Episode) {
     if (playlist.some(({ id }) => id === item.id)) return;
-    const next = [
-      ...playlist,
-      { ...item, description: undefined, downloadReleased: false },
-    ];
+    const next = [...playlist, { ...item, downloadReleased: false }];
     const saved = library.savePlaylist(next);
     if (saved) {
       player.playlistChanged(next);
