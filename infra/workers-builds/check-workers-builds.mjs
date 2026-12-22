@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import config from "./workers-builds.json" with { type: "json" };
+import repositoryConfig from "./workers-builds.json" with { type: "json" };
 
-const fields = {
+const repository = "ttokutake/podcast-player";
+const triggerFields = {
   branch_includes: "patterns",
   branch_excludes: "patterns",
   path_includes: "patterns",
@@ -13,10 +15,25 @@ const fields = {
   deploy_command: "string",
 };
 
+const fields = { ...triggerFields, previews_enabled: "boolean" };
+
 function valid(value, type) {
   return type === "patterns"
     ? Array.isArray(value) && value.every((item) => typeof item === "string")
     : typeof value === type;
+}
+
+function validConfiguration(candidate, schema = triggerFields) {
+  return (
+    candidate?.repository === repository &&
+    candidate.expected != null &&
+    typeof candidate.expected === "object" &&
+    !Array.isArray(candidate.expected) &&
+    Object.keys(candidate.expected).length === Object.keys(schema).length &&
+    Object.entries(schema).every(([key, type]) =>
+      valid(candidate.expected[key], type),
+    )
+  );
 }
 
 function complete(page, count) {
@@ -53,8 +70,76 @@ function pushBaseline(env) {
     });
   if (git("rev-parse", "HEAD").trim() !== after) throw new Error();
   git("merge-base", "--is-ancestor", before, after);
-  return JSON.parse(
-    git("show", `${before}:infra/workers-builds/workers-builds.json`),
+  const path = "infra/workers-builds/workers-builds.json";
+  for (const sha of [before, after]) {
+    if (!git("ls-tree", sha, "--", path).startsWith("100644 blob "))
+      throw new Error();
+  }
+  const previous = JSON.parse(git("show", `${before}:${path}`));
+  if (previous === null) throw new Error();
+  return previous;
+}
+
+const identifier = /^[a-f0-9]{32}$/;
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const unknown = (reason) => ({ code: 2, message: `indeterminate: ${reason}` });
+const httpError = (status) =>
+  unknown(
+    Number.isInteger(status) && status >= 100 && status <= 599
+      ? `HTTP ${status}`
+      : "invalid response",
+  );
+
+async function read(request, account, token, path) {
+  const response = await request(
+    `https://api.cloudflare.com/client/v4/accounts/${account}/${path}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(20000),
+    },
+  );
+  if (response.status !== 200) return httpError(response.status);
+  const { success, result, result_info, errors } = await response.json();
+  if (
+    success !== true ||
+    (errors !== undefined && (!Array.isArray(errors) || errors.length))
+  )
+    return unknown("invalid or incomplete response");
+  return { result, result_info };
+}
+
+async function list(request, account, token, path) {
+  const data = await read(request, account, token, path);
+  if (data.code) return data;
+  if (
+    !Array.isArray(data.result) ||
+    !complete(data.result_info, data.result.length)
+  )
+    return unknown("invalid or incomplete response");
+  return data.result;
+}
+
+async function readPreviews(request, account, token, tag) {
+  const data = await read(request, account, token, `builds/workers/${tag}`);
+  if (data.code) return data;
+  const settings = data.result;
+  const repo = settings?.git_repository;
+  if (typeof settings?.previews_enabled !== "boolean")
+    return unknown("missing or invalid previews_enabled");
+  if (
+    (settings.script_tag !== undefined && settings.script_tag !== tag) ||
+    repo?.provider_type !== "github" ||
+    `${repo.provider_account_name}/${repo.repo_name}` !== repository
+  )
+    return unknown("Worker build repository or tag mismatch");
+  return settings.previews_enabled;
+}
+
+function differences(left, right) {
+  return Object.keys(fields).filter(
+    (key) => !isDeepStrictEqual(left[key], right[key]),
   );
 }
 
@@ -63,32 +148,32 @@ export async function check(
   request = fetch,
   apply = false,
   loadBaseline = pushBaseline,
+  config = repositoryConfig,
+  { candidate, verifyId } = {},
 ) {
-  const unknown = (reason) => ({
-    code: 2,
-    message: `indeterminate: ${reason}`,
-  });
-  const httpError = (status) =>
-    unknown(
-      Number.isInteger(status) && status >= 100 && status <= 599
-        ? `HTTP ${status}`
-        : "invalid response",
-    );
-  const {
-    CLOUDFLARE_ACCOUNT_ID: account,
-    CLOUDFLARE_WORKER_TAG: tag,
-    CLOUDFLARE_API_TOKEN: token,
-  } = env;
+  const pr = candidate !== undefined;
+  // Only protected main may validate the first nine-field declaration.
+  const enrolling =
+    pr &&
+    validConfiguration(candidate, fields) &&
+    candidate.expected.previews_enabled === false;
+  if (pr && !enrolling && !validConfiguration(candidate))
+    return unknown("invalid proposed production configuration");
+  if (!validConfiguration(config))
+    return unknown("invalid production configuration");
+  const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = env;
+  const tag = env.CLOUDFLARE_WORKER_TAG;
   if (
     ![account, tag].every(
-      (id) => typeof id === "string" && /^[a-f0-9]{32}$/.test(id),
+      (id) => typeof id === "string" && identifier.test(id),
     ) ||
     !token
   )
     return unknown("invalid input");
   if (
     apply &&
-    (env.BUILDS_EVENT_NAME !== "push" ||
+    (pr ||
+      env.BUILDS_EVENT_NAME !== "push" ||
       env.BUILDS_REF_PROTECTED !== "true" ||
       env.BUILDS_JOB !== "apply" ||
       env.BUILDS_WORKFLOW_REF !==
@@ -98,65 +183,74 @@ export async function check(
     return unknown("untrusted apply context");
   try {
     const baseline = apply ? loadBaseline(env) : null;
-    if (
-      apply &&
-      (config.repository !== "ttokutake/podcast-player" ||
-        baseline?.repository !== config.repository ||
-        !baseline.expected ||
-        Object.keys(baseline.expected).length !== Object.keys(fields).length ||
-        !Object.entries(fields).every(([k, t]) =>
-          valid(baseline.expected[k], t),
-        ))
-    )
-      return unknown("invalid baseline");
-    const response = await request(
-      `https://api.cloudflare.com/client/v4/accounts/${account}/builds/workers/${tag}/triggers`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        redirect: "error",
-        signal: AbortSignal.timeout(20000),
-      },
+    const registered = validConfiguration(baseline);
+    if (apply && !registered) return unknown("invalid baseline");
+
+    const triggers = await list(
+      request,
+      account,
+      token,
+      `builds/workers/${tag}/triggers`,
     );
-    if (response.status !== 200) return httpError(response.status);
-    const { success, result, result_info } = await response.json();
-    if (
-      success !== true ||
-      !Array.isArray(result) ||
-      !complete(result_info, result.length)
-    )
-      return unknown("invalid response or configuration");
-    const matches = result.filter((row) => {
+    if (!Array.isArray(triggers)) return triggers;
+    const matches = triggers.filter((row) => {
       const repo = row.repo_connection;
       return (
         row.deleted_on == null &&
         row.external_script_id === tag &&
         row.trigger_name === tag &&
+        repo?.deleted_on == null &&
         repo?.provider_type === "github" &&
-        `${repo.provider_account_name}/${repo.repo_name}` === config.repository
+        `${repo.provider_account_name}/${repo.repo_name}` === repository
       );
     });
     if (matches.length !== 1) return unknown("target mismatch");
-    if (Object.keys(config.expected).length !== Object.keys(fields).length)
-      return unknown("invalid response or configuration");
-    const drift = [];
-    for (const [field, type] of Object.entries(fields)) {
-      const expected = config.expected[field];
-      const actual = matches[0][field];
-      if (!valid(expected, type) || !valid(actual, type))
-        return unknown("invalid response or configuration");
-      if (!isDeepStrictEqual(expected, actual)) {
-        if (apply && !isDeepStrictEqual(baseline.expected[field], actual))
-          return unknown("unexpected drift");
-        drift.push(field);
-      }
-    }
-    if (apply && drift.length) {
-      const id = matches[0].trigger_uuid;
+    const id = matches[0].trigger_uuid;
+    if (
+      typeof id !== "string" ||
+      !uuid.test(id) ||
+      (verifyId && verifyId !== id)
+    )
+      return unknown("invalid trigger identity");
+    const actual = Object.fromEntries(
+      Object.keys(triggerFields).map((key) => [key, matches[0][key]]),
+    );
+    if (!validConfiguration({ repository, expected: actual }))
+      return unknown("invalid live settings");
+    if (enrolling) {
       if (
-        typeof id !== "string" ||
-        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
+        !isDeepStrictEqual(
+          { ...config.expected, previews_enabled: false },
+          candidate.expected,
+        )
       )
-        return unknown("invalid response or configuration");
+        return unknown("register previews separately");
+      const enabled = await readPreviews(request, account, token, tag);
+      if (typeof enabled !== "boolean") return enabled;
+      if (enabled || differences(actual, config.expected).length)
+        return unknown("initial registration must match live settings");
+      return {
+        code: 0,
+        message: "live/main: match; live/PR: match; previews_enabled=false",
+      };
+    }
+    const drift = differences(actual, config.expected);
+    if (pr) {
+      const proposal = differences(config.expected, candidate.expected);
+      const liveProposal = differences(actual, candidate.expected);
+      return {
+        code: drift.length ? 1 : 0,
+        message: `live/main: ${drift.join(", ") || "match"}; main/PR: ${proposal.join(", ") || "match"}; live/PR: ${liveProposal.join(", ") || "match"}`,
+      };
+    }
+    if (
+      apply &&
+      drift.some(
+        (field) => !isDeepStrictEqual(baseline.expected[field], actual[field]),
+      )
+    )
+      return unknown("unexpected drift");
+    if (apply && drift.length) {
       const patch = Object.fromEntries(
         drift.map((field) => [field, config.expected[field]]),
       );
@@ -176,7 +270,9 @@ export async function check(
       if (updated.status !== 200) return httpError(updated.status);
       if ((await updated.json()).success !== true)
         return unknown("invalid response or configuration");
-      const verified = await check(env, request);
+      const verified = await check(env, request, false, undefined, config, {
+        verifyId: id,
+      });
       if (verified.code === 0)
         verified.message = `applied: ${drift.join(", ")}; ${verified.message}`;
       return verified;
@@ -192,11 +288,32 @@ export async function check(
 }
 
 if (import.meta.main) {
-  const { code, message } =
-    process.argv.length === 2 ||
-    (process.argv.length === 3 && process.argv[2] === "--apply")
-      ? await check(process.env, fetch, process.argv[2] === "--apply")
-      : { code: 2, message: "invalid arguments" };
+  const [flag, path, extra] = process.argv.slice(2);
+  let result;
+  try {
+    if (flag === "--pr-config" && path && extra === undefined) {
+      const candidate = JSON.parse(readFileSync(path, "utf8"));
+      result = await check(
+        process.env,
+        fetch,
+        false,
+        pushBaseline,
+        repositoryConfig,
+        { candidate },
+      );
+    } else if (
+      flag === undefined ||
+      (flag === "--apply" && path === undefined)
+    ) {
+      result = await check(process.env, fetch, flag === "--apply");
+    }
+  } catch {
+    result = {
+      code: 2,
+      message: "cannot read configuration",
+    };
+  }
+  const { code, message } = result ?? { code: 2, message: "invalid arguments" };
   console.log(message);
   process.exitCode = code;
 }

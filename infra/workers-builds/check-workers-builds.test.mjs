@@ -13,6 +13,7 @@ const env = {
   CLOUDFLARE_WORKER_TAG: tag,
   CLOUDFLARE_API_TOKEN: "fixture",
 };
+const id = "12345678-1234-1234-1234-123456789abc";
 const applyEnv = {
   ...env,
   BUILDS_EVENT_NAME: "push",
@@ -29,6 +30,7 @@ function fixture() {
     result: [
       {
         ...structuredClone(config.expected),
+        trigger_uuid: id,
         external_script_id: tag,
         trigger_name: tag,
         repo_connection: {
@@ -150,7 +152,6 @@ for (const mode of [
 ]) {
   test(`apply: ${mode}`, async () => {
     const payload = fixture();
-    const id = "12345678-1234-1234-1234-123456789abc";
     payload.result[0].trigger_uuid = mode === "bad-id" ? "../other" : id;
     if (mode !== "noop") payload.result[0].root_directory = "/old";
     const baseline = structuredClone(config);
@@ -260,7 +261,6 @@ test("protected push reads the declaration from the pre-push ancestor", async (t
     const methods = [];
     const payload = fixture();
     const row = payload.result[0];
-    row.trigger_uuid = "12345678-1234-1234-1234-123456789abc";
     row.root_directory = actual.expected.root_directory;
     const result = await check(
       { ...applyEnv, BUILDS_BEFORE_SHA: before, GITHUB_SHA: after },
@@ -278,5 +278,98 @@ test("protected push reads the declaration from the pre-push ancestor", async (t
       true,
     );
     assert.deepEqual([result.code, methods.join(" ")], [code, sequence]);
+  }
+});
+
+const enrolled = {
+  ...config,
+  expected: { ...config.expected, previews_enabled: false },
+};
+function workerSettings(enabled) {
+  return {
+    success: true,
+    result: {
+      script_tag: tag,
+      git_repository: fixture().result[0].repo_connection,
+      previews_enabled: enabled,
+      production_settings: { environment_variables: { value: "private" } },
+    },
+  };
+}
+
+for (const [label, value] of Object.entries({
+  disabled: false,
+  enabled: true,
+  missing: undefined,
+  invalid: "false",
+  forbidden: 403,
+  wrongRepo: false,
+  stale: false,
+  combined: false,
+})) {
+  test(`register previews read-only: ${label}`, async () => {
+    const candidate = structuredClone(enrolled);
+    const payload = fixture();
+    const settings = workerSettings(value);
+    if (label === "wrongRepo")
+      settings.result.git_repository.repo_name = "other";
+    if (label === "stale") payload.result[0].build_command = "private";
+    if (label === "combined") candidate.expected.build_command = "private";
+    const calls = [];
+    const result = await check(
+      env,
+      (url, options) => {
+        calls.push([url, options.method, options.redirect]);
+        if (url.endsWith("/triggers")) return Response.json(payload);
+        if (value === 403) return new Response("private", { status: 403 });
+        return Response.json(settings);
+      },
+      false,
+      undefined,
+      config,
+      { candidate },
+    );
+    assert.equal(result.code, label === "disabled" ? 0 : 2);
+    assert.doesNotMatch(result.message, /private|fixture/);
+    assert.equal(result.update, undefined);
+    assert.ok(
+      calls.every(
+        ([, method, redirect]) => method === "GET" && redirect === "error",
+      ),
+    );
+    if (label === "disabled") {
+      assert.equal(calls.length, 2);
+      assert.equal(
+        calls[1][0],
+        `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/builds/workers/${tag}`,
+      );
+    }
+  });
+}
+
+test("PR only enrolls false alongside the unchanged trigger declaration", async () => {
+  for (const candidate of [
+    config,
+    null,
+    { ...enrolled, expected: { ...enrolled.expected, previews_enabled: true } },
+    {
+      ...enrolled,
+      expected: { ...enrolled.expected, previews_enabled: "false" },
+    },
+  ]) {
+    const calls = [];
+    const result = await check(
+      env,
+      (url) => {
+        calls.push(url);
+        return Response.json(fixture());
+      },
+      false,
+      undefined,
+      config,
+      { candidate },
+    );
+    assert.equal(result.code, candidate === config ? 0 : 2);
+    assert.equal(calls.length, candidate === config ? 1 : 0);
   }
 });
