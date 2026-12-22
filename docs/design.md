@@ -39,7 +39,7 @@
 ## RSS・音声中継
 
 - RSSと音声はブラウザからの直接取得を先に試みます。直接取得に失敗した場合は、同じオリジンのWorkerへRSS URLや音声URLをPOSTします。RSSの直接取得でHTTPエラーが返った場合は、そのエラーを表示します。
-- Workerは公開HTTPSの宛先とリダイレクト先を検査します。音声中継はRSSの音声エンクロージャに掲載されたURLに限定し、応答形式と転送量を検査します。RSSは8 MiB、音声は512 MiBまでです。回数制限はCloudflareの拠点ごとに適用され、1分あたりIP単位で20件、拠点全体で120件です。PRプレビューは本番と別の回数制限カウンターを使います。
+- Workerは公開HTTPSの宛先とリダイレクト先を検査します。音声中継はRSSの音声エンクロージャに掲載されたURLに限定し、応答形式と転送量を検査します。RSSは8 MiB、音声は512 MiBまでです。回数制限はCloudflareの拠点ごとに適用され、1分あたりIP単位で20件、拠点全体で120件です。
 - Viteの開発・プレビューではループバックからのRSS・音声中継を受け付けます。どちらもリダイレクトの各段階で公開IPv4を確認し、検証済みのアドレスへ接続します。音声中継では `saxes` でRSSを解析し、音声エンクロージャに掲載されているURLだけを取得します。
 - RSSの解析時は不正なアンパサンドを補正して再試行し、有効な音声URLを持つ項目を取り込みます。
 
@@ -59,7 +59,7 @@
 
 単体・結合テストは対象モジュールと同じ `src/` または `server/` に置き、ビルドされたアプリをブラウザで操作するE2Eは `e2e/` に置きます。CIでは単体・結合をまとめてカバレッジを計測し、ChromiumのE2Eは別ジョブで並行実行します。`verify` は両ジョブの成功を必須にします。E2Eが失敗した場合はHTMLレポート、トレース、スクリーンショットを保存し、失敗箇所をGitHubのチェックにも表示します。
 
-GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、Cloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。PRのプレビュービルドと `main` の本番ビルドは別のチェックです。公開の `workers.dev` プレビューURLは `preview_urls: false` で無効にし、PRのプレビュービルドと本番から分離した回数制限は維持します。
+GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、Cloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。`main` の本番ビルドを維持し、非本番ブランチのビルドは `previews_enabled: false`、公開の `workers.dev` プレビューURLは `preview_urls: false` で無効にします。
 
 CodeQLはPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
 

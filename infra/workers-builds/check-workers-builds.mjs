@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import repositoryConfig from "./workers-builds.json" with { type: "json" };
 
@@ -23,7 +23,7 @@ function valid(value, type) {
     : typeof value === type;
 }
 
-function validConfiguration(candidate, schema = triggerFields) {
+function validConfiguration(candidate, schema = fields) {
   return (
     candidate?.repository === repository &&
     candidate.expected != null &&
@@ -149,15 +149,10 @@ export async function check(
   apply = false,
   loadBaseline = pushBaseline,
   config = repositoryConfig,
-  { candidate, verifyId } = {},
+  { plan = false, candidate, verifyId } = {},
 ) {
   const pr = candidate !== undefined;
-  // Only protected main may validate the first nine-field declaration.
-  const enrolling =
-    pr &&
-    validConfiguration(candidate, fields) &&
-    candidate.expected.previews_enabled === false;
-  if (pr && !enrolling && !validConfiguration(candidate))
+  if (pr && !validConfiguration(candidate))
     return unknown("invalid proposed production configuration");
   if (!validConfiguration(config))
     return unknown("invalid production configuration");
@@ -172,7 +167,8 @@ export async function check(
     return unknown("invalid input");
   if (
     apply &&
-    (pr ||
+    (plan ||
+      pr ||
       env.BUILDS_EVENT_NAME !== "push" ||
       env.BUILDS_REF_PROTECTED !== "true" ||
       env.BUILDS_JOB !== "apply" ||
@@ -182,9 +178,18 @@ export async function check(
   )
     return unknown("untrusted apply context");
   try {
-    const baseline = apply ? loadBaseline(env) : null;
+    const baseline = apply || plan ? loadBaseline(env) : null;
     const registered = validConfiguration(baseline);
-    if (apply && !registered) return unknown("invalid baseline");
+    // Enroll the ninth field only by matching live state, never by applying it.
+    const enrolling =
+      plan &&
+      validConfiguration(baseline, triggerFields) &&
+      isDeepStrictEqual(config.expected, {
+        ...baseline.expected,
+        previews_enabled: false,
+      });
+    if ((apply || plan) && !registered && !enrolling)
+      return unknown("invalid baseline");
 
     const triggers = await list(
       request,
@@ -207,6 +212,7 @@ export async function check(
     if (matches.length !== 1) return unknown("target mismatch");
     const id = matches[0].trigger_uuid;
     if (
+      (apply && env.BUILDS_TRIGGER_UUID !== id) ||
       typeof id !== "string" ||
       !uuid.test(id) ||
       (verifyId && verifyId !== id)
@@ -215,25 +221,11 @@ export async function check(
     const actual = Object.fromEntries(
       Object.keys(triggerFields).map((key) => [key, matches[0][key]]),
     );
-    if (!validConfiguration({ repository, expected: actual }))
+    if (!validConfiguration({ repository, expected: actual }, triggerFields))
       return unknown("invalid live settings");
-    if (enrolling) {
-      if (
-        !isDeepStrictEqual(
-          { ...config.expected, previews_enabled: false },
-          candidate.expected,
-        )
-      )
-        return unknown("register previews separately");
-      const enabled = await readPreviews(request, account, token, tag);
-      if (typeof enabled !== "boolean") return enabled;
-      if (enabled || differences(actual, config.expected).length)
-        return unknown("initial registration must match live settings");
-      return {
-        code: 0,
-        message: "live/main: match; live/PR: match; previews_enabled=false",
-      };
-    }
+    const enabled = await readPreviews(request, account, token, tag);
+    if (typeof enabled !== "boolean") return enabled;
+    actual.previews_enabled = enabled;
     const drift = differences(actual, config.expected);
     if (pr) {
       const proposal = differences(config.expected, candidate.expected);
@@ -243,43 +235,80 @@ export async function check(
         message: `live/main: ${drift.join(", ") || "match"}; main/PR: ${proposal.join(", ") || "match"}; live/PR: ${liveProposal.join(", ") || "match"}`,
       };
     }
+    if (enrolling && drift.length)
+      return unknown("initial registration must match production");
     if (
-      apply &&
+      (apply || plan) &&
       drift.some(
         (field) => !isDeepStrictEqual(baseline.expected[field], actual[field]),
       )
     )
       return unknown("unexpected drift");
+    if (plan && drift.length)
+      return {
+        code: 0,
+        message: `plan: ${drift.join(", ")}`,
+        update: { account, tag, trigger: id },
+      };
     if (apply && drift.length) {
-      const patch = Object.fromEntries(
-        drift.map((field) => [field, config.expected[field]]),
+      const triggerPatch = Object.fromEntries(
+        drift
+          .filter((key) => Object.hasOwn(triggerFields, key))
+          .map((key) => [key, config.expected[key]]),
       );
-      const updated = await request(
-        `https://api.cloudflare.com/client/v4/accounts/${account}/builds/triggers/${id}`,
-        {
-          method: "PATCH",
-          redirect: "error",
-          signal: AbortSignal.timeout(20000),
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
+      const patches = [];
+      if (Object.keys(triggerPatch).length)
+        patches.push([`builds/triggers/${id}`, triggerPatch]);
+      if (drift.includes("previews_enabled"))
+        patches.push([
+          `builds/workers/${tag}`,
+          {
+            previews_enabled: config.expected.previews_enabled,
           },
-          body: JSON.stringify(patch),
-        },
-      );
-      if (updated.status !== 200) return httpError(updated.status);
-      if ((await updated.json()).success !== true)
-        return unknown("invalid response or configuration");
-      const verified = await check(env, request, false, undefined, config, {
-        verifyId: id,
-      });
-      if (verified.code === 0)
-        verified.message = `applied: ${drift.join(", ")}; ${verified.message}`;
-      return verified;
+        ]);
+
+      // Verify both resources after each write. Stop on any partial or ambiguous result.
+      const expected = { ...actual };
+      for (const [path, patch] of patches) {
+        const updated = await request(
+          `https://api.cloudflare.com/client/v4/accounts/${account}/${path}`,
+          {
+            method: "PATCH",
+            redirect: "error",
+            signal: AbortSignal.timeout(20000),
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(patch),
+          },
+        );
+        if (updated.status !== 200) return httpError(updated.status);
+        const { success, errors } = await updated.json();
+        if (
+          success !== true ||
+          (errors !== undefined && (!Array.isArray(errors) || errors.length))
+        )
+          return unknown("invalid response or configuration");
+        Object.assign(expected, patch);
+        const verified = await check(
+          env,
+          request,
+          false,
+          undefined,
+          { repository, expected },
+          { verifyId: id },
+        );
+        if (verified.code !== 0) return verified;
+      }
+      return { code: 0, message: `applied and verified: ${drift.join(", ")}` };
     }
     return drift.length
       ? { code: 1, message: `drift: ${drift.join(", ")}` }
-      : { code: 0, message: "match: 8 fields" };
+      : {
+          code: 0,
+          message: `match: ${Object.keys(fields).length} fields; previews_enabled=${enabled}`,
+        };
   } catch (error) {
     if (error?.name === "TimeoutError") return unknown("timeout");
     if (error instanceof SyntaxError) return unknown("invalid JSON");
@@ -301,6 +330,22 @@ if (import.meta.main) {
         repositoryConfig,
         { candidate },
       );
+    } else if (flag === "--plan" && path === undefined) {
+      result = await check(
+        process.env,
+        fetch,
+        false,
+        pushBaseline,
+        repositoryConfig,
+        { plan: true },
+      );
+      if (result.update) {
+        const { account, tag, trigger } = result.update;
+        appendFileSync(
+          process.env.GITHUB_OUTPUT,
+          `account=${account}\ntag=${tag}\ntrigger=${trigger}\ndrift=true\n`,
+        );
+      }
     } else if (
       flag === undefined ||
       (flag === "--apply" && path === undefined)
@@ -310,7 +355,7 @@ if (import.meta.main) {
   } catch {
     result = {
       code: 2,
-      message: "cannot read configuration",
+      message: "cannot read configuration or write plan outputs",
     };
   }
   const { code, message } = result ?? { code: 2, message: "invalid arguments" };
