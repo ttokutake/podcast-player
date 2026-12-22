@@ -233,7 +233,7 @@ function EpisodeActions({
               {added ? "プレイリストに追加済み" : "プレイリストに追加"}
             </button>
             <button type="button" onClick={() => choose(onTogglePlayed)}>
-              {played ? "未読にする" : "再生済みにする"}
+              {played ? "未再生に戻す" : "再生済みにする"}
             </button>
           </>
         ) : (

@@ -203,7 +203,7 @@ export function App() {
         }}
         onTogglePlayed={() => {
           player.setEpisodePlayed(item.id, !played);
-          notify(played ? "未読にしました。" : "再生済みにしました。");
+          notify(played ? "未再生に戻しました。" : "再生済みにしました。");
         }}
       />
     );

@@ -206,7 +206,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await page.locator(".show-summary").click();
   await actions(page, "夕方のエピソード").click();
   await expect(
-    page.getByRole("button", { name: "未読にする", exact: true }),
+    page.getByRole("button", { name: "未再生に戻す", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   const readPlayback = () =>
@@ -223,7 +223,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await chooseEpisodeAction(page, "朝のエピソード", "再生済みにする");
   const playback = await readPlayback();
   expect(playback.episodes[morning]).toEqual({ position: 0, played: true });
-  await chooseEpisodeAction(page, "朝のエピソード", "未読にする");
+  await chooseEpisodeAction(page, "朝のエピソード", "未再生に戻す");
   await page.reload();
   await details.click();
   await expect(slider).toHaveValue("0");
@@ -442,7 +442,7 @@ test("retains completed audio for cellular reuse but deletes manually removed au
     await page.locator(".show-summary").click();
     await actions(page, "朝のエピソード").click();
     await expect(
-      page.getByRole("button", { name: "未読にする", exact: true }),
+      page.getByRole("button", { name: "未再生に戻す", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await reportCellular(page);
