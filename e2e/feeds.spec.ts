@@ -191,7 +191,8 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "番組", exact: true }).click();
   await page.locator("summary").getByText("番組A", { exact: true }).click();
-  await chooseEpisodeAction(page, "番組A 9", "未読にする");
+  await chooseEpisodeAction(page, "番組A 9", "未再生に戻す");
+  await expect(toast).toHaveText("未再生に戻しました。");
   await page.getByRole("button", { name: "新着", exact: true }).click();
   await expect(titles.last()).toHaveText("番組A 9");
 });
