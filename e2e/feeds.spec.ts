@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import { serveTestAudio, wave } from "./audio-fixture";
+import { chooseEpisodeAction } from "./episode-menu";
 
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
@@ -180,9 +181,7 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   await expect(
     player.getByRole("button", { name: "再生", exact: true }),
   ).toBeDisabled();
-  await latest
-    .getByRole("button", { name: "再生済み: 番組A 9", exact: true })
-    .click();
+  await chooseEpisodeAction(page, "番組A 9", "再生済みにする");
   await expect(titles.last()).toHaveText("番組B 8");
   await expect(toast).toHaveText("再生済みにしました。");
 
@@ -192,9 +191,7 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "番組", exact: true }).click();
   await page.locator("summary").getByText("番組A", { exact: true }).click();
-  await page
-    .getByRole("button", { name: "未再生に戻す: 番組A 9", exact: true })
-    .click();
+  await chooseEpisodeAction(page, "番組A 9", "未読にする");
   await page.getByRole("button", { name: "新着", exact: true }).click();
   await expect(titles.last()).toHaveText("番組A 9");
 });
@@ -273,19 +270,9 @@ test("removing a playing show clears its files and persists removal", async ({
   await subscribe(page, "/remove.xml", "削除対象");
   await subscribe(page, "/keep.xml", "残す番組");
   await page.locator("summary").getByText("削除対象", { exact: true }).click();
-  await page
-    .getByRole("button", {
-      name: "プレイリストに追加: 削除対象 1",
-      exact: true,
-    })
-    .click();
+  await chooseEpisodeAction(page, "削除対象 1");
   await page.getByRole("button", { name: "新着", exact: true }).click();
-  await page
-    .getByRole("button", {
-      name: "プレイリストに追加: 残す番組 2",
-      exact: true,
-    })
-    .click();
+  await chooseEpisodeAction(page, "残す番組 2");
   await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
   const list = page.getByRole("region", { name: "プレイリスト", exact: true });
   await expect(list.locator("li strong")).toHaveText([
@@ -366,12 +353,7 @@ async function openQueue(page: Page) {
   await subscribe(page, "/queue-feed.xml", "連続再生");
   await page.locator(".show-summary").click();
   for (const number of [1, 2, 3, 4]) {
-    await page
-      .getByRole("button", {
-        name: `プレイリストに追加: 連続再生 ${number}`,
-        exact: true,
-      })
-      .click();
+    await chooseEpisodeAction(page, `連続再生 ${number}`);
   }
   await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
   const list = page.getByRole("region", { name: "プレイリスト", exact: true });
@@ -652,12 +634,7 @@ test("pauses the queue when the next episode could not be downloaded", async ({
   await subscribe(page, "/blocked-feed.xml", "取得できない話");
   await page.locator(".show-summary").click();
   for (const number of [2, 1]) {
-    await page
-      .getByRole("button", {
-        name: `プレイリストに追加: 取得できない話 ${number}`,
-        exact: true,
-      })
-      .click();
+    await chooseEpisodeAction(page, `取得できない話 ${number}`);
   }
   await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
   const list = page.getByRole("region", { name: "プレイリスト" });
@@ -819,21 +796,20 @@ test.describe("mobile layout", () => {
     const episodeCover = await rows.first().locator(".cover").boundingBox();
     expect(addCover?.width).toBe(episodeCover?.width);
     expect(episodeCover?.x).toBeGreaterThan(addCover?.x ?? Infinity);
-    const add = rows
+    const moreButton = rows
       .first()
-      .getByRole("button", { name: /^プレイリストに追加:/ });
-    const played = rows.first().getByRole("button", { name: /^再生済み:/ });
-    await expect(add.locator("svg")).toBeVisible();
-    await expect(played.locator("svg")).toBeVisible();
-    await expect(add).toHaveText("");
-    await expect(played).toHaveText("");
-    const original = await add.boundingBox();
-    await add.click();
-    const added = rows
-      .first()
-      .getByRole("button", { name: /^プレイリストに追加済み:/ });
-    await expect(added).toBeDisabled();
-    expect((await added.boundingBox())?.width).toBe(original?.width);
+      .getByRole("button", { name: /^エピソードの操作:/ });
+    await expect(moreButton.locator("svg")).toBeVisible();
+    expect((await moreButton.boundingBox())?.width).toBe(44);
+    await moreButton.click();
+    await page
+      .getByRole("button", { name: "プレイリストに追加", exact: true })
+      .click();
+    await moreButton.click();
+    await expect(
+      page.getByRole("button", { name: "プレイリストに追加済み" }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
     const showAll = region.getByRole("button", {
       name: "すべて表示",
       exact: true,
@@ -1148,12 +1124,7 @@ test("reorders the playlist with the drag handle and persists the order", async 
   await subscribe(page, "/reorder.xml", "並べ替え");
   await page.locator(".show-summary").click();
   for (const id of [1, 2, 3]) {
-    await page
-      .getByRole("button", {
-        name: `プレイリストに追加: 並べ替え ${id}`,
-        exact: true,
-      })
-      .click();
+    await chooseEpisodeAction(page, `並べ替え ${id}`);
   }
   const tab = page.getByRole("button", { name: "プレイリスト", exact: true });
   await tab.click();
@@ -1240,7 +1211,7 @@ test("reorders the playlist with the drag handle and persists the order", async 
 test.describe("playlist artwork", () => {
   test.use({ hasTouch: true });
   for (const width of [320, 390]) {
-    test(`keeps the playlist icon in sync across lists and reloads at ${width}px`, async ({
+    test(`keeps the playlist menu in sync across lists and reloads at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 740 });
@@ -1256,38 +1227,42 @@ test.describe("playlist artwork", () => {
       await page.locator(".show-summary").tap();
       const button = (name: string) =>
         page.getByRole("button", { name, exact: true });
-      const add = button("プレイリストに追加: 朝の散歩 2");
-      const added = button("プレイリストに追加済み: 朝の散歩 2");
-      const icon = add.or(added).locator("svg");
-      const paths = () =>
-        icon
-          .locator("path")
-          .evaluateAll((items) => items.map((item) => item.getAttribute("d")));
-      const original = await icon.boundingBox();
-      const plus = await paths();
+      const menu = button("エピソードの操作: 朝の散歩 2");
+      const add = button("プレイリストに追加");
+      const added = button("プレイリストに追加済み");
+      await menu.tap();
+      await expect(page.locator(":popover-open button")).toHaveText([
+        "詳細を見る",
+        "プレイリストに追加",
+        "再生済みにする",
+      ]);
+      await expect(page.locator(":popover-open svg")).toHaveCount(0);
       await add.tap();
-      await expect(added).toBeDisabled();
       await expect(
         page.getByRole("img", { name: "ダウンロード済み" }),
       ).toBeVisible();
-      const check = await paths();
-      expect(check).toHaveLength(2);
-      expect(check[0]).toBe(plus[0]);
-      expect(check[1]).not.toBe(plus[1]);
-      expect(await icon.boundingBox()).toEqual(original);
+      await menu.tap();
+      await expect(added).toBeDisabled();
+      await page.keyboard.press("Escape");
       await button("新着").tap();
       await page.reload();
+      await menu.tap();
       await expect(added).toBeDisabled();
-      expect(await paths()).toEqual(check);
-      await expect(button("プレイリストに追加: 朝の散歩 1")).toBeEnabled();
-
+      await page.keyboard.press("Escape");
+      await button("エピソードの操作: 朝の散歩 1").tap();
+      await expect(add).toBeEnabled();
+      await page.keyboard.press("Escape");
       await button("プレイリスト").tap();
-      await button("エピソードの操作: 朝の散歩 2").tap();
+      await menu.tap();
+      await expect(page.locator(":popover-open button")).toHaveText([
+        "音声を再ダウンロード",
+        "プレイリストから削除",
+      ]);
       await button("プレイリストから削除: 朝の散歩 2").tap();
       await button("削除").tap();
       await button("新着").tap();
+      await menu.tap();
       await expect(add).toBeEnabled();
-      expect(await paths()).toEqual(plus);
     });
 
     test(`keeps status on the cover and actions at the edge at ${width}px`, async ({
@@ -1327,20 +1302,18 @@ test.describe("playlist artwork", () => {
       await page.goto("/");
       await subscribe(page, "/art.xml", title);
       await page.locator(".show-summary").tap();
-      for (const name of names)
-        await page
-          .getByRole("button", { name: `プレイリストに追加: ${name}` })
-          .tap();
+      for (const name of names) await chooseEpisodeAction(page, name);
       await expect(page.locator(".playlist-cover .failed")).toBeVisible();
       await expect(page.locator(".playlist-cover .downloading")).toBeVisible();
-      const added = page.getByRole("button", {
-        name: /^プレイリストに追加済み:/,
-      });
-      await expect(added).toHaveCount(3);
-      const icons = await added
-        .locator("svg")
-        .evaluateAll((items) => items.map((item) => item.innerHTML));
-      expect(new Set(icons).size).toBe(1);
+      for (const name of names) {
+        await page
+          .getByRole("button", { name: `エピソードの操作: ${name}` })
+          .tap();
+        await expect(
+          page.getByRole("button", { name: "プレイリストに追加済み" }),
+        ).toBeDisabled();
+        await page.keyboard.press("Escape");
+      }
       await page
         .getByRole("button", { name: "プレイリスト", exact: true })
         .tap();
@@ -1403,9 +1376,7 @@ test("aligns the playlist with shows and latest before and after adding an episo
       await page.getByRole("button", { name: "番組", exact: true }).click();
       await subscribe(page, "/spacing.xml", "余白");
       await page.locator(".show-summary").click();
-      await page
-        .getByRole("button", { name: "プレイリストに追加: 余白 1" })
-        .click();
+      await chooseEpisodeAction(page, "余白 1");
     }
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 740 });

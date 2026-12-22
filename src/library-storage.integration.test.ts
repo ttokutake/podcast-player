@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { episodeId, removeShowData, type Show } from "./catalog";
 import {
   clearOrphanSelection,
+  matchesStoredShow,
   persistLibraryRemoval,
   readLastRefresh,
   readLibraryView,
@@ -106,6 +107,22 @@ describe("local library persistence", () => {
     expect(readLibraryView()).toBeUndefined();
     expect(() => writeLibraryView("latest")).not.toThrow();
   });
+  it("keeps subscriptions and refreshes possible when optional text exceeds the quota", () => {
+    const full = {
+      ...show,
+      episodes: [{ ...item, description: "保存対象の説明" }],
+    };
+    expect(writeShows([full])).toBe(true);
+    expect(readShows()).toEqual([full]);
+    write.mockImplementationOnce(() => {
+      throw new DOMException("", "QuotaExceededError");
+    });
+    expect(writeShows([full])).toBe(true);
+    expect(readShows()).toEqual([show]);
+    expect(matchesStoredShow(full, readShows()[0])).toBe(true);
+    expect(matchesStoredShow(full, { ...show, title: "更新済み" })).toBe(false);
+  });
+
   it("round-trips the library", () => {
     seed();
     expect(readLibrary()).toEqual(previous);

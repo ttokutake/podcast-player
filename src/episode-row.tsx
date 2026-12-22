@@ -1,5 +1,6 @@
 import { type PointerEvent, useEffect, useId, useRef, useState } from "react";
 import type { Episode } from "./catalog";
+import { DescriptionDialog } from "./confirm-dialog";
 import {
   Cover,
   type DownloadStatus,
@@ -25,23 +26,19 @@ type Props = {
   onTogglePlayed: () => void;
 };
 
-export function EpisodeRow({
-  item,
-  details,
-  artworkUrl,
-  artworkTitle,
-  canAdd,
-  added,
-  download,
-  selected,
-  playing,
-  played,
-  onSelect,
-  onRedownload,
-  onPlaylistChange,
-  onMove,
-  onTogglePlayed,
-}: Props) {
+export function EpisodeRow(props: Props) {
+  const {
+    item,
+    details,
+    artworkUrl,
+    artworkTitle,
+    canAdd,
+    download,
+    selected,
+    playing,
+    onSelect,
+    onMove,
+  } = props;
   const labelId = useId();
   const statusId = useId();
   const [dragging, setDragging] = useState(false);
@@ -183,57 +180,23 @@ export function EpisodeRow({
           {details && <span>{details}</span>}
         </span>
       </button>
-      <div className="episode-actions">
-        {canAdd ? (
-          <button
-            type="button"
-            aria-label={
-              added
-                ? `プレイリストに追加済み: ${item.title}`
-                : `プレイリストに追加: ${item.title}`
-            }
-            disabled={added}
-            title={download && downloadLabels[download]}
-            className="episode-action"
-            onClick={onPlaylistChange}
-          >
-            <Icon name={added ? "playlist-added" : "playlist-add"} />
-          </button>
-        ) : (
-          <PlaylistActions
-            title={item.title}
-            download={download}
-            onRemove={onPlaylistChange}
-            onRedownload={onRedownload}
-          />
-        )}
-        {canAdd && (
-          <button
-            className="episode-action"
-            type="button"
-            aria-label={`${played ? "未再生に戻す" : "再生済み"}: ${item.title}`}
-            data-played={played || undefined}
-            onClick={onTogglePlayed}
-          >
-            <Icon name={played ? "undo" : "check"} />
-          </button>
-        )}
-      </div>
+      <EpisodeActions {...props} />
     </li>
   );
 }
 
-function PlaylistActions({
-  title,
+function EpisodeActions({
+  item,
+  canAdd,
+  added,
+  played,
   download,
-  onRemove,
   onRedownload,
-}: {
-  title: string;
-  download?: DownloadStatus;
-  onRemove: () => void;
-  onRedownload: () => void;
-}) {
+  onPlaylistChange,
+  onTogglePlayed,
+}: Props) {
+  const [showDetails, setShowDetails] = useState(false);
+  const { title } = item;
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const actions = useRef<HTMLDivElement>(null);
@@ -243,7 +206,7 @@ function PlaylistActions({
     action();
   }
   return (
-    <>
+    <div className="episode-actions">
       <button
         ref={trigger}
         className="episode-action"
@@ -256,27 +219,56 @@ function PlaylistActions({
       <div
         ref={actions}
         id={id}
-        className="show-actions playlist-actions"
+        className={canAdd ? "show-actions" : "show-actions playlist-actions"}
         popover="auto"
       >
-        <button
-          type="button"
-          disabled={!download || download === "downloading"}
-          onClick={() => choose(onRedownload)}
-        >
-          <Icon name="retry" />
-          音声を再ダウンロード
-        </button>
-        <button
-          type="button"
-          className="danger-action"
-          aria-label={`プレイリストから削除: ${title}`}
-          onClick={() => choose(onRemove)}
-        >
-          <Icon name="trash" />
-          プレイリストから削除
-        </button>
+        {canAdd ? (
+          <>
+            <button
+              type="button"
+              onClick={() => choose(() => setShowDetails(true))}
+            >
+              詳細を見る
+            </button>
+            <button
+              type="button"
+              disabled={added}
+              onClick={() => choose(onPlaylistChange)}
+            >
+              {added ? "プレイリストに追加済み" : "プレイリストに追加"}
+            </button>
+            <button type="button" onClick={() => choose(onTogglePlayed)}>
+              {played ? "未読にする" : "再生済みにする"}
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={!download || download === "downloading"}
+              onClick={() => choose(onRedownload)}
+            >
+              <Icon name="retry" />
+              音声を再ダウンロード
+            </button>
+            <button
+              type="button"
+              className="danger-action"
+              aria-label={`プレイリストから削除: ${title}`}
+              onClick={() => choose(onPlaylistChange)}
+            >
+              <Icon name="trash" />
+              プレイリストから削除
+            </button>
+          </>
+        )}
       </div>
-    </>
+      {showDetails && (
+        <DescriptionDialog
+          description={item.description}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
+    </div>
   );
 }

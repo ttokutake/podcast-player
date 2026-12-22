@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { wave } from "./audio-fixture";
+import { chooseEpisodeAction } from "./episode-menu";
 
 async function setup(page: Page) {
   let feed = "both";
@@ -24,8 +25,7 @@ async function setup(page: Page) {
   await page.getByRole("button", { name: "登録", exact: true }).click();
   await page.locator(".show-summary").click();
   await page.getByRole("button", { name: "old", exact: true }).click();
-  const add = () =>
-    page.getByRole("button", { name: "プレイリストに追加: old" }).click();
+  const add = () => chooseEpisodeAction(page, "old");
   let now = Date.now();
   async function refresh(next: string) {
     await tab("プレイリスト").click();

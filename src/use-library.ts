@@ -7,6 +7,7 @@ import {
 } from "./catalog";
 import { loadShow, refreshSubscriptions } from "./feeds";
 import {
+  matchesStoredShow,
   persistLibraryRemoval,
   readLastRefresh,
   readPlaylist,
@@ -116,7 +117,7 @@ export function useLibrary() {
       const subscribed = new Set(storedShows.map(({ url }) => url));
       const next = storedShows.map((show) => {
         const original = requested.get(show.url);
-        return original && JSON.stringify(original) === JSON.stringify(show)
+        return original && matchesStoredShow(original, show)
           ? (results.get(show.url) ?? show)
           : show;
       });
