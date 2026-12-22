@@ -19,20 +19,19 @@ function episodeDescription(item: Element) {
   )?.trim();
   if (!raw) return;
   let text = raw.slice(0, 32768);
+  // Use the browser's safe HTML parser in an inert template. Older browsers
+  // keep the source as literal text. No feed nodes enter the live document.
   if (/[<&]/.test(text)) {
-    // Template contents are inert. Only text leaves this fragment.
     const template = document.createElement("template");
-    template.innerHTML = text;
-    const fragment = template.content;
-    for (const node of fragment.querySelectorAll(
-      "script, style, noscript, iframe, object",
-    ))
-      node.remove();
-    for (const node of fragment.querySelectorAll(
-      "br, p, div, li, h1, h2, h3, h4, h5, h6",
-    ))
-      node.after("\n");
-    text = fragment.textContent ?? "";
+    if ("setHTML" in template && typeof template.setHTML === "function") {
+      template.setHTML(text);
+      const fragment = template.content;
+      for (const node of fragment.querySelectorAll(
+        "br, p, div, li, h1, h2, h3, h4, h5, h6",
+      ))
+        node.after("\n");
+      text = fragment.textContent ?? "";
+    }
   }
   text = text
     .replace(/\r\n?/g, "\n")

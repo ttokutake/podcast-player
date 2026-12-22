@@ -156,3 +156,25 @@ test("old subscriptions gain descriptions on normal refresh without losing histo
     await page.evaluate(() => localStorage.getItem("podcast-player:v1")),
   ).toBe(history);
 });
+
+test("keeps descriptions inert without the browser HTML sanitizer", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Element.prototype, "setHTML", { value: undefined });
+  });
+  await page.route("**/details.xml", (route) =>
+    route.fulfill({ contentType: "application/rss+xml", body: rss }),
+  );
+  await page.goto("/");
+  await page.locator(".feed-panel summary").click();
+  await page
+    .getByLabel("RSSフィードのURL")
+    .fill(new URL("/details.xml", page.url()).href);
+  await page.getByRole("button", { name: "登録", exact: true }).click();
+  await page.locator(".show-summary").click();
+  await chooseEpisodeAction(page, "港町を歩く", "詳細を見る");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("港町の朝。");
+  await expect(dialog.locator("img,a,iframe,script")).toHaveCount(0);
+});
