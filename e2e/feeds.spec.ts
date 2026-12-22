@@ -1211,7 +1211,7 @@ test("reorders the playlist with the drag handle and persists the order", async 
 test.describe("playlist artwork", () => {
   test.use({ hasTouch: true });
   for (const width of [320, 390]) {
-    test(`keeps the playlist menu in sync across lists and reloads at ${width}px`, async ({
+    test(`keeps menus text-only and playlist state in sync across lists and reloads at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 740 });
@@ -1224,19 +1224,31 @@ test.describe("playlist artwork", () => {
       );
       await page.goto("/");
       await subscribe(page, "/walk.xml", "朝の散歩");
-      await page.locator(".show-summary").tap();
       const button = (name: string) =>
         page.getByRole("button", { name, exact: true });
+      const expectTextMenu = async (labels: string[]) => {
+        const popover = page.locator(":popover-open");
+        await expect(popover.locator("button")).toHaveText(labels);
+        await expect(popover.locator("svg")).toHaveCount(0);
+      };
+      const showMenu = button("番組の操作: 朝の散歩");
+      await expect(showMenu.locator("svg")).toBeVisible();
+      await showMenu.tap();
+      await expectTextMenu(["RSS URLをコピー", "番組を削除"]);
+      await button("番組を削除: 朝の散歩").tap();
+      await button("キャンセル").tap();
+      await expect(showMenu).toBeFocused();
+      await page.locator(".show-summary").tap();
       const menu = button("エピソードの操作: 朝の散歩 2");
       const add = button("プレイリストに追加");
       const added = button("プレイリストに追加済み");
+      await expect(menu.locator("svg")).toBeVisible();
       await menu.tap();
-      await expect(page.locator(":popover-open button")).toHaveText([
+      await expectTextMenu([
         "詳細を見る",
         "プレイリストに追加",
         "再生済みにする",
       ]);
-      await expect(page.locator(":popover-open svg")).toHaveCount(0);
       await add.tap();
       await expect(
         page.getByRole("img", { name: "ダウンロード済み" }),
@@ -1247,6 +1259,11 @@ test.describe("playlist artwork", () => {
       await button("新着").tap();
       await page.reload();
       await menu.tap();
+      await expectTextMenu([
+        "詳細を見る",
+        "プレイリストに追加済み",
+        "再生済みにする",
+      ]);
       await expect(added).toBeDisabled();
       await page.keyboard.press("Escape");
       await button("エピソードの操作: 朝の散歩 1").tap();
@@ -1254,10 +1271,7 @@ test.describe("playlist artwork", () => {
       await page.keyboard.press("Escape");
       await button("プレイリスト").tap();
       await menu.tap();
-      await expect(page.locator(":popover-open button")).toHaveText([
-        "音声を再ダウンロード",
-        "プレイリストから削除",
-      ]);
+      await expectTextMenu(["音声を再ダウンロード", "プレイリストから削除"]);
       await button("プレイリストから削除: 朝の散歩 2").tap();
       await button("削除").tap();
       await button("新着").tap();

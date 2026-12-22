@@ -216,12 +216,7 @@ function EpisodeActions({
       >
         <Icon name="more" />
       </button>
-      <div
-        ref={actions}
-        id={id}
-        className={canAdd ? "show-actions" : "show-actions playlist-actions"}
-        popover="auto"
-      >
+      <div ref={actions} id={id} className="show-actions" popover="auto">
         {canAdd ? (
           <>
             <button
@@ -248,7 +243,6 @@ function EpisodeActions({
               disabled={!download || download === "downloading"}
               onClick={() => choose(onRedownload)}
             >
-              <Icon name="retry" />
               音声を再ダウンロード
             </button>
             <button
@@ -257,7 +251,6 @@ function EpisodeActions({
               aria-label={`プレイリストから削除: ${title}`}
               onClick={() => choose(onPlaylistChange)}
             >
-              <Icon name="trash" />
               プレイリストから削除
             </button>
           </>

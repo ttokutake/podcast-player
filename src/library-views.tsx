@@ -168,7 +168,6 @@ function ShowActions({
             void copyFeedUrl(show.url);
           }}
         >
-          <Icon name="copy" />
           RSS URLをコピー
         </button>
         <button
@@ -181,7 +180,6 @@ function ShowActions({
             removeShow(show);
           }}
         >
-          <Icon name="trash" />
           番組を削除
         </button>
       </div>
