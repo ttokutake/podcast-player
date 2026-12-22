@@ -5,7 +5,6 @@ export type Episode = {
   id: string;
   title: string;
   audioUrl: string;
-  description?: string;
   publishedAt: number;
   episodeNumber?: number;
   chapters?: Chapter[] | string;

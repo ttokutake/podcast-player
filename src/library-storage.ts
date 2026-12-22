@@ -149,36 +149,26 @@ export function clearOrphanSelection() {
 }
 
 export function readShows(fallback: Show[] = []): Show[] {
-  return readStoredArray(key)?.filter(isStoredShow) ?? fallback;
-}
-
-function omitDescription(field: string, value: unknown) {
-  return field === "description" ? undefined : value;
-}
-
-export function matchesStoredShow(original: Show, stored: Show) {
-  // A quota fallback can leave the in-memory copy richer than the stored one.
-  const serialized = JSON.stringify(stored);
-  return (
-    JSON.stringify(original) === serialized ||
-    JSON.stringify(original, omitDescription) === serialized
-  );
+  const stored = readStoredArray(key);
+  if (!stored) return fallback;
+  const shows = stored.filter(isStoredShow);
+  // Keep old RSS descriptions out of new playlist snapshots.
+  for (const show of shows) {
+    show.episodes = show.episodes.map((item) => {
+      if (!("description" in item)) return item;
+      const { description: _legacy, ...episode } = item;
+      return episode;
+    });
+  }
+  return shows;
 }
 
 export function writeShows(shows: Show[]) {
   try {
     localStorage.setItem(key, JSON.stringify(shows));
     return true;
-  } catch (error) {
-    // Optional feed text must not prevent saving a subscription.
-    if (!(error instanceof DOMException && error.name === "QuotaExceededError"))
-      return false;
-    try {
-      localStorage.setItem(key, JSON.stringify(shows, omitDescription));
-      return true;
-    } catch {
-      return false;
-    }
+  } catch {
+    return false;
   }
 }
 

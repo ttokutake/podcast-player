@@ -1,6 +1,5 @@
 import { type PointerEvent, useEffect, useId, useRef, useState } from "react";
 import type { Episode } from "./catalog";
-import { DescriptionDialog } from "./confirm-dialog";
 import {
   Cover,
   type DownloadStatus,
@@ -195,7 +194,6 @@ function EpisodeActions({
   onPlaylistChange,
   onTogglePlayed,
 }: Props) {
-  const [showDetails, setShowDetails] = useState(false);
   const { title } = item;
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -217,20 +215,13 @@ function EpisodeActions({
         <Icon name="more" />
       </button>
       <div ref={actions} id={id} className="show-actions" popover="auto">
-        {playlistView ? (
+        {playlistView && (
           <button
             type="button"
             disabled={!download || download === "downloading"}
             onClick={() => choose(onRedownload)}
           >
             音声を再ダウンロード
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => choose(() => setShowDetails(true))}
-          >
-            詳細を見る
           </button>
         )}
         <button
@@ -247,12 +238,6 @@ function EpisodeActions({
           </button>
         )}
       </div>
-      {showDetails && (
-        <DescriptionDialog
-          description={item.description}
-          onClose={() => setShowDetails(false)}
-        />
-      )}
     </div>
   );
 }
