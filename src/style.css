@@ -216,9 +216,7 @@ details[open] .show-summary::before {
   }
 }
 .show-actions button {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
+  display: block;
   inline-size: 100%;
   padding-inline: 0.65rem;
   border: 0;
@@ -230,11 +228,6 @@ details[open] .show-summary::before {
 }
 .show-actions button:where(:hover) {
   background: #edf1ea;
-}
-.show-actions .icon {
-  flex: none;
-  inline-size: 1.1rem;
-  block-size: 1.1rem;
 }
 .show-actions .danger-action {
   color: var(--danger);
@@ -421,9 +414,6 @@ details[open] .show-summary::before {
 .episode-action .icon {
   inline-size: 1.25rem;
   block-size: 1.25rem;
-}
-.playlist-actions {
-  inline-size: min(15rem, calc(100vw - 1.5rem));
 }
 .delete-actions .refresh-confirm {
   background: var(--green);

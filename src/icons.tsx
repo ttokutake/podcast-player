@@ -11,10 +11,7 @@ type IconName =
   | "back"
   | "forward"
   | "more"
-  | "copy"
-  | "trash"
   | "spinner"
-  | "retry"
   | "warning";
 
 export function Icon({ name }: { name: IconName }) {
@@ -74,22 +71,12 @@ export function Icon({ name }: { name: IconName }) {
       {name === "more" && (
         <path d="M5 12h.01m7 0h.01m7 0h.01" strokeWidth="3" />
       )}
-      {name === "copy" && (
-        <>
-          <rect x="8" y="8" width="12" height="12" rx="2" />
-          <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-        </>
-      )}
-      {name === "trash" && (
-        <path d="M4 6h16m-14 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7" />
-      )}
       {name === "spinner" && (
         <>
           <path className="download-ring" d="M12 3a9 9 0 1 1-9 9" />
           <path d="M12 8v8m-3-3 3 3 3-3" />
         </>
       )}
-      {name === "retry" && <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />}
       {name === "warning" && <path d="M12 3 1.5 21h21L12 3Zm0 6v5m0 3h.01" />}
     </svg>
   );
