@@ -207,7 +207,7 @@ function LatestActions({
         title={action}
         onClick={onPlaylistChange}
       >
-        <Icon name={added ? "playlist-added" : "playlist-add"} />
+        <Icon name={added ? "trash" : "playlist-add"} />
       </button>
       <button
         className="episode-action"

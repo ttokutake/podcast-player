@@ -1311,8 +1311,8 @@ test.describe("playlist artwork", () => {
       await expect(remove).toHaveAccessibleDescription(
         "プレイリストに追加済み",
       );
-      const tick = await remove.locator("path").last().getAttribute("d");
-      if (!tick) throw new Error("Missing playlist check mark");
+      const trash = "M4 6h16m-14 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7";
+      await expect(remove.locator("path")).toHaveAttribute("d", trash);
       for (const action of [remove, mark]) {
         await expect(action.locator("svg")).toBeVisible();
         await expect(action).toBeInViewport({ ratio: 1 });
@@ -1339,11 +1339,12 @@ test.describe("playlist artwork", () => {
       ).toBeVisible();
       await page.reload();
       await expect(latestAdd).toBeEnabled();
-      expect(await latestAdd.locator("path").last().getAttribute("d")).not.toBe(
-        tick,
+      await expect(latestAdd.locator("path").last()).toHaveAttribute(
+        "d",
+        "M17 12v9m-4.5-4.5h9",
       );
       await latestAdd.tap();
-      await expect(remove.locator("path").last()).toHaveAttribute("d", tick);
+      await expect(remove.locator("path")).toHaveAttribute("d", trash);
       await expect(
         page.getByRole("img", { name: "ダウンロード済み" }),
       ).toBeVisible();
