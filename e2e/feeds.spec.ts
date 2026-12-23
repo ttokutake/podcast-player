@@ -181,7 +181,9 @@ test("registers feeds and lets listeners manage what appears in latest", async (
   await expect(
     player.getByRole("button", { name: "再生", exact: true }),
   ).toBeDisabled();
-  await chooseEpisodeAction(page, "番組A 9", "再生済みにする");
+  await latest
+    .getByRole("button", { name: "再生済みにする: 番組A 9", exact: true })
+    .click();
   await expect(titles.last()).toHaveText("番組B 8");
   await expect(toast).toHaveText("再生済みにしました。");
 
@@ -273,7 +275,12 @@ test("removing a playing show clears its files and persists removal", async ({
   await page.locator("summary").getByText("削除対象", { exact: true }).click();
   await chooseEpisodeAction(page, "削除対象 1");
   await page.getByRole("button", { name: "新着", exact: true }).click();
-  await chooseEpisodeAction(page, "残す番組 2");
+  await page
+    .getByRole("button", {
+      name: "プレイリストに追加: 残す番組 2",
+      exact: true,
+    })
+    .click();
   await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
   const list = page.getByRole("region", { name: "プレイリスト", exact: true });
   await expect(list.locator("li strong")).toHaveText([
@@ -1212,7 +1219,7 @@ test("reorders the playlist with the drag handle and persists the order", async 
 test.describe("playlist artwork", () => {
   test.use({ hasTouch: true });
   for (const width of [320, 390]) {
-    test(`keeps menus text-only and playlist state in sync across lists and reloads at ${width}px`, async ({
+    test(`uses direct actions only in Latest and keeps menus in Shows and Playlist at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 740 });
@@ -1252,6 +1259,7 @@ test.describe("playlist artwork", () => {
       };
       const showMenu = button("番組の操作: 朝の散歩");
       await expect(showMenu.locator("svg")).toBeVisible();
+      await page.locator(".feed-panel summary").tap();
       await showMenu.tap();
       const showWidth = await expectTextMenu(["RSS URLをコピー", "番組を削除"]);
       await button("番組を削除: 朝の散歩").tap();
@@ -1276,14 +1284,12 @@ test.describe("playlist artwork", () => {
       await expect(dialog).toContainText("朝の散歩 2");
       await button("キャンセル").tap();
       await expect(menu).toBeFocused();
-      await button("新着").tap();
-      await page.reload();
+      const enlarged = "html { font-size: 200% }";
+      const zoom = await page.addStyleTag({ content: enlarged });
       await menu.tap();
-      await expectTextMenu(queuedLabels);
-      await expect(remove).toBeEnabled();
-      const zoom = await page.addStyleTag({
-        content: "html { font-size: 200% }",
-      });
+      await expect(page.locator(":popover-open button")).toHaveText(
+        queuedLabels,
+      );
       await expect(page.locator(":popover-open")).toBeInViewport({ ratio: 1 });
       expect(
         await page
@@ -1296,6 +1302,35 @@ test.describe("playlist artwork", () => {
           ),
       ).toBe(true);
       await zoom.evaluate((style) => style.parentNode?.removeChild(style));
+      await page.keyboard.press("Escape");
+      await button("新着").tap();
+      await page.reload();
+      const latestAdd = button("プレイリストに追加: 朝の散歩 2");
+      const mark = button("再生済みにする: 朝の散歩 2");
+      await expect(menu).toHaveCount(0);
+      await expect(remove).toHaveAccessibleDescription(
+        "プレイリストに追加済み",
+      );
+      const tick = await remove.locator("path").last().getAttribute("d");
+      if (!tick) throw new Error("Missing playlist check mark");
+      for (const action of [remove, mark]) {
+        await expect(action.locator("svg")).toBeVisible();
+        await expect(action).toBeInViewport({ ratio: 1 });
+        const box = await action.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+      }
+      const latestZoom = await page.addStyleTag({ content: enlarged });
+      await mark.scrollIntoViewIfNeeded();
+      await expect(mark).toBeInViewport({ ratio: 1 });
+      await expect(remove).toBeInViewport({ ratio: 1 });
+      await latestZoom.evaluate((style) =>
+        style.parentNode?.removeChild(style),
+      );
+      await remove.press("Enter");
+      await expect(dialog).toContainText("朝の散歩 2");
+      await page.keyboard.press("Escape");
+      await expect(remove).toBeFocused();
       await remove.tap();
       await expect(dialog).toContainText("朝の散歩 2");
       await button("削除").tap();
@@ -1303,15 +1338,19 @@ test.describe("playlist artwork", () => {
         page.getByText("プレイリストから削除しました。"),
       ).toBeVisible();
       await page.reload();
-      await menu.tap();
-      await expect(add).toBeEnabled();
-      await add.tap();
+      await expect(latestAdd).toBeEnabled();
+      expect(await latestAdd.locator("path").last().getAttribute("d")).not.toBe(
+        tick,
+      );
+      await latestAdd.tap();
+      await expect(remove.locator("path").last()).toHaveAttribute("d", tick);
       await expect(
         page.getByRole("img", { name: "ダウンロード済み" }),
       ).toBeVisible();
-      await button("エピソードの操作: 朝の散歩 1").tap();
-      await expect(add).toBeEnabled();
-      await page.keyboard.press("Escape");
+      await expect(button("プレイリストに追加: 朝の散歩 1")).toBeEnabled();
+      await expect(
+        page.getByRole("region", { name: "プレイヤー" }),
+      ).toHaveCount(0);
       await button("プレイリスト").tap();
       await menu.tap();
       const playlistWidth = await expectTextMenu([
@@ -1322,8 +1361,16 @@ test.describe("playlist artwork", () => {
       await remove.tap();
       await button("削除").tap();
       await button("新着").tap();
+      await expect(latestAdd).toBeEnabled();
+      await mark.tap();
+      await expect(mark).toHaveCount(0);
+      await button("番組").tap();
+      await page.locator(".show-summary").tap();
       await menu.tap();
-      await expect(add).toBeEnabled();
+      await expectTextMenu(["プレイリストに追加", "未再生に戻す"]);
+      await button("未再生に戻す").tap();
+      await button("新着").tap();
+      await expect(mark).toBeVisible();
     });
 
     test(`keeps status on the cover and actions at the edge at ${width}px`, async ({

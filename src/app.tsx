@@ -168,7 +168,7 @@ export function App() {
         details={details}
         artworkUrl={show?.artworkUrl}
         artworkTitle={show?.title ?? item.title}
-        playlistView={view === "playlist"}
+        view={view}
         added={Boolean(queued)}
         download={
           queued && !queued.downloadReleased
