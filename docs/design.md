@@ -58,7 +58,7 @@
 
 単体・結合テストは対象モジュールと同じ `src/` または `server/` に置き、ビルドされたアプリをブラウザで操作するE2Eは `e2e/` に置きます。CIでは単体・結合をまとめてカバレッジを計測し、ChromiumのE2Eは別ジョブで並行実行します。`verify` は両ジョブの成功を必須にします。E2Eが失敗した場合はHTMLレポート、トレース、スクリーンショットを保存し、失敗箇所をGitHubのチェックにも表示します。
 
-GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージし、直接配信への切替前はCloudflare Workers Buildsが `wrangler.jsonc` に従って `dist/` と中継用Workerを配信します。`main` の本番ビルドを維持し、非本番ブランチのビルドは `previews_enabled: false`、公開の `workers.dev` プレビューURLは `preview_urls: false` で無効にします。
+GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージします。PR では配信せず、公開プレビュー URL は `preview_urls: false` で無効にします。
 
 CodeQLはPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
 
@@ -68,17 +68,13 @@ GitHubのリポジトリで **Settings → Rules → Rulesets → New ruleset �
 
 PRの `verify` ではDependency Reviewも実行します。依存関係の差分に重大度 `high` 以上の既知の脆弱性が含まれる場合に失敗します。GitHubの依存関係グラフが検査対象を提供します。
 
-### GitHub Actions 直接配信の切替
+### 本番配信と復旧
 
-リポジトリ変数 `PODCAST_DIRECT_DEPLOY` が未設定なら従来の [Workers Builds と設定照合](../README.md#本番-workers-builds-の設定照合) を使います。`enabled` で旧設定の照合・適用を止め、保護された `main` の push 初回だけ [CI](../.github/workflows/ci.yml) の直接配信を有効にします。変数を変えても Cloudflare の自動配信は止まりません。
+[CI](../.github/workflows/ci.yml) の `publish` は保護された `main` への push の初回実行だけが対象です。`verify` と同じ SHA の CodeQL 成功を確認し、E2E 済みの `dist/`、ドライランで生成した中継 Worker、`wrangler.jsonc` を同じ実行から受け取ります。配信を直列化し、直前に重複ビルドと `main` の更新がないことを確認して、再ビルドせず Wrangler で配信します。
 
-1. `main` の更新を止め、切替 PR の必須チェック成功と旧ビルドの完了を確認します。現行の Worker バージョン ID、Git 接続、ビルド設定、変数とトークンの復元元を控えます。復元できなければ切断しません。
-2. `main` 限定の環境 `cloudflare-builds-production` に変数 `CLOUDFLARE_ACCOUNT_ID` とシークレット `CLOUDFLARE_DEPLOY_TOKEN` を設定します。[アカウントトークン](https://developers.cloudflare.com/workers/authorization/) は Individual Workers の `podcast-player` だけに Editor を付与します。旧 Builds のトークンと分けます。
-3. 対象 Worker の Settings → Builds → [Disconnect](https://developers.cloudflare.com/workers/ci-cd/builds/#disconnecting-builds) を確認後、変数を `enabled` にして検査済み PR をマージします。旧ビルドの検出は補助なので、切断確認は省略できません。
-4. `publish` は `verify` と同じ SHA の CodeQL 成功を確認し、最新の `main` だけを直列で配信します。E2E に使った `dist/`、ドライランで生成した中継 Worker、`wrangler.jsonc` を同じ実行から受け取り、再ビルドしません。Worker のバージョンメッセージと SHA、公開画面、RSS・音声中継を確認します。失敗や応答不明時は配信履歴を確認し、再実行で再送しません。
-5. 初回成功後に `Workers Builds / production drift` の必須指定だけを外します。`verify` と CodeQL を維持し、別 PR で旧方式と切替条件を撤去します。2回目の本番確認後に旧資格情報を整理します。
+`main` 限定の GitHub Environment `cloudflare-builds-production` に変数 `CLOUDFLARE_ACCOUNT_ID` とシークレット `CLOUDFLARE_DEPLOY_TOKEN` を設定します。[アカウントトークン](https://developers.cloudflare.com/workers/authorization/) は Individual Workers の `podcast-player` だけに Editor を付与します。
 
-復旧時は `main` の更新を止め、進行中の配信が終了してから切替変数を解除します。必要なら [Deployments → Rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) で控えた版に戻します。旧方式の再開には別途 Git 再接続と設定復元が必要です。再接続時の自動ビルドに注意し、設定照合と必須指定を復旧してから更新を再開します。
+配信後は Worker のバージョンメッセージと SHA、公開画面、RSS・音声中継を確認します。失敗や応答不明時は配信履歴を確認します。復旧時は `main` の更新を止め、進行中の配信が終了してから [Deployments → Rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) で正常な版に戻し、修正を PR で反映します。
 
 ### 依存関係の更新
 
