@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   plan:
-    if: github.ref == 'refs/heads/main' && github.ref_protected
+    if: github.ref == 'refs/heads/main' && github.ref_protected && vars.PODCAST_DIRECT_DEPLOY != 'enabled'
     runs-on: ubuntu-latest
     environment: cloudflare-builds-read
     outputs:
