@@ -10,6 +10,9 @@ type IconName =
   | "pause"
   | "back"
   | "forward"
+  | "check"
+  | "playlist-add"
+  | "playlist-added"
   | "more"
   | "spinner"
   | "warning";
@@ -68,6 +71,12 @@ export function Icon({ name }: { name: IconName }) {
           </text>
         </>
       )}
+      {name === "check" && <path d="m5 12 4.5 4.5L19 7" />}
+      {(name === "playlist-add" || name === "playlist-added") && (
+        <path d="M3 5h16M3 11h8M3 17h6" />
+      )}
+      {name === "playlist-add" && <path d="M17 12v9m-4.5-4.5h9" />}
+      {name === "playlist-added" && <path d="m12.5 16.5 3 3 6-6" />}
       {name === "more" && (
         <path d="M5 12h.01m7 0h.01m7 0h.01" strokeWidth="3" />
       )}

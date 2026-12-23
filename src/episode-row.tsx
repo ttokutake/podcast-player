@@ -6,13 +6,14 @@ import {
   downloadLabels,
 } from "./episode-presentation";
 import { Icon } from "./icons";
+import type { LibraryView } from "./library-storage";
 
 type Props = {
   item: Episode;
   details: string;
   artworkUrl?: string;
   artworkTitle: string;
-  playlistView: boolean;
+  view: LibraryView;
   added: boolean;
   download?: DownloadStatus;
   selected: boolean;
@@ -31,7 +32,7 @@ export function EpisodeRow(props: Props) {
     details,
     artworkUrl,
     artworkTitle,
-    playlistView,
+    view,
     download,
     selected,
     playing,
@@ -95,7 +96,7 @@ export function EpisodeRow(props: Props) {
     <li
       className="episode-row"
       data-selected={selected || undefined}
-      data-playlist-id={playlistView ? item.id : undefined}
+      data-playlist-id={view === "playlist" ? item.id : undefined}
       data-dragging={dragging || undefined}
     >
       {onMove && (
@@ -179,14 +180,51 @@ export function EpisodeRow(props: Props) {
           {details && <span>{details}</span>}
         </span>
       </button>
-      <EpisodeActions {...props} />
+      {view === "latest" ? (
+        <LatestActions {...props} />
+      ) : (
+        <EpisodeMenu {...props} />
+      )}
     </li>
   );
 }
 
-function EpisodeActions({
+function LatestActions({
   item,
-  playlistView,
+  added,
+  onPlaylistChange,
+  onTogglePlayed,
+}: Props) {
+  const action = added ? "プレイリストから削除" : "プレイリストに追加";
+  return (
+    <div className="episode-actions">
+      <button
+        className="episode-action"
+        type="button"
+        aria-label={`${action}: ${item.title}`}
+        aria-description={added ? "プレイリストに追加済み" : undefined}
+        aria-haspopup={added ? "dialog" : undefined}
+        title={action}
+        onClick={onPlaylistChange}
+      >
+        <Icon name={added ? "playlist-added" : "playlist-add"} />
+      </button>
+      <button
+        className="episode-action"
+        type="button"
+        aria-label={`再生済みにする: ${item.title}`}
+        title="再生済みにする"
+        onClick={onTogglePlayed}
+      >
+        <Icon name="check" />
+      </button>
+    </div>
+  );
+}
+
+function EpisodeMenu({
+  item,
+  view,
   added,
   played,
   download,
@@ -215,7 +253,7 @@ function EpisodeActions({
         <Icon name="more" />
       </button>
       <div ref={actions} id={id} className="show-actions" popover="auto">
-        {playlistView && (
+        {view === "playlist" && (
           <button
             type="button"
             disabled={!download || download === "downloading"}
@@ -232,7 +270,7 @@ function EpisodeActions({
         >
           {added ? "プレイリストから削除" : "プレイリストに追加"}
         </button>
-        {!playlistView && (
+        {view === "shows" && (
           <button type="button" onClick={() => choose(onTogglePlayed)}>
             {played ? "未再生に戻す" : "再生済みにする"}
           </button>

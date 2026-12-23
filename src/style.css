@@ -391,6 +391,12 @@ details[open] .show-summary::before {
   grid-template-columns: 44px;
   align-self: center;
 }
+.latest-view .episode-row {
+  grid-template-columns: minmax(0, 1fr) 88px;
+}
+.latest-view .episode-actions {
+  grid-template-columns: repeat(2, 44px);
+}
 .episode-action {
   display: grid;
   place-items: center;
