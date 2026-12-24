@@ -39,6 +39,12 @@ test("opens the last selected page again after reloading and reopening", async (
 }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "表示" });
+  await expect(nav.getByRole("button")).toHaveText([
+    "番組",
+    "新着",
+    "プレイリスト",
+  ]);
+  await expect(nav.locator("svg")).toHaveCount(0);
   await expect(
     nav.getByRole("button", { name: "番組", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");

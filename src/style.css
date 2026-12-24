@@ -72,11 +72,8 @@ button:disabled {
   font-weight: 650;
 }
 nav .toolbar-button {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 0.15rem;
-  padding-inline: 0.25rem;
+  position: relative;
+  padding-inline: 0.125rem;
   font-size: 0.875rem;
   border-color: transparent;
   background: transparent;
@@ -90,10 +87,6 @@ nav .toolbar-button[aria-pressed="true"] {
   display: block;
   inline-size: 1.5rem;
   block-size: 1.5rem;
-}
-.icon:where(nav *) {
-  inline-size: 1.15rem;
-  block-size: 1.15rem;
 }
 summary {
   cursor: pointer;
@@ -248,8 +241,12 @@ details[open] .show-summary::before {
   white-space: nowrap;
 }
 .refresh-indicator {
-  inline-size: 1.15rem;
-  block-size: 1.15rem;
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 1em;
+  block-size: 1em;
   border: 2px solid var(--line);
   border-top-color: currentColor;
   border-radius: 50%;
