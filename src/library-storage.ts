@@ -152,8 +152,10 @@ export function readShows(fallback: Show[] = []): Show[] {
   const stored = readStoredArray(key);
   if (!stored) return fallback;
   const shows = stored.filter(isStoredShow);
-  // Keep old RSS descriptions out of new playlist snapshots.
   for (const show of shows) {
+    if (show.feedMethod !== "direct" && show.feedMethod !== "relay")
+      show.feedMethod = undefined;
+    // Keep old RSS descriptions out of new playlist snapshots.
     show.episodes = show.episodes.map((item) => {
       if (!("description" in item)) return item;
       const { description: _legacy, ...episode } = item;

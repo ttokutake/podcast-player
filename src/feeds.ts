@@ -9,35 +9,42 @@ import { escapeBareRssAmpersands } from "./rss-text";
 
 const itunesNamespace = "http://www.itunes.com/dtds/podcast-1.0.dtd";
 
-async function fetchFeed(url: string) {
+function fetchFeed(url: string, method: NonNullable<Show["feedMethod"]>) {
   const options = {
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(method === "relay" ? 20000 : 15000),
   } as const;
-  try {
-    const response = await fetch(url, options);
-    return { response, baseUrl: response.url || url };
-  } catch {
-    // Retry through the same-origin relay when the browser cannot fetch the feed.
-  }
-  const response = await fetch(feedRelayRoute, {
-    ...options,
-    signal: AbortSignal.timeout(20000),
-    ...relayRequest({ feed: url }),
-  });
-  return { response, baseUrl: response.headers.get(feedSourceHeader) || url };
+  return method === "relay"
+    ? fetch(feedRelayRoute, { ...options, ...relayRequest({ feed: url }) })
+    : fetch(url, options);
 }
 
 export async function loadShow(
   url: string,
-  { keepSubscriptionUrl = false } = {},
+  {
+    keepSubscriptionUrl = false,
+    feedMethod,
+  }: {
+    keepSubscriptionUrl?: boolean;
+    feedMethod?: Show["feedMethod"];
+  } = {},
 ): Promise<Show> {
-  const { response, baseUrl } = await fetchFeed(url);
+  let method = feedMethod ?? "direct";
+  let response = await fetchFeed(url, method).catch(() => undefined);
+  // Only retry a transport failure or an unavailable relay, never a direct HTTP error.
+  if (!response || (method === "relay" && response.status >= 500)) {
+    method = method === "direct" ? "relay" : "direct";
+    response = await fetchFeed(url, method);
+  }
   if (!response.ok)
     throw new Error(
       `フィードの取得に失敗しました（HTTP ${response.status}）。`,
     );
+  const baseUrl =
+    (method === "relay"
+      ? response.headers.get(feedSourceHeader)
+      : response.url) || url;
   const showUrl = keepSubscriptionUrl ? url : webUrl(baseUrl);
   const sourceXml = await response.text();
   const parser = new DOMParser();
@@ -112,6 +119,10 @@ export async function loadShow(
 
   return {
     url: showUrl,
+    // A single network failure cannot distinguish a CORS change from a brief outage.
+    // Give a previously working direct URL one more chance on the next refresh.
+    feedMethod:
+      feedMethod === "direct" && method === "relay" ? undefined : method,
     artworkUrl,
     title:
       channel.querySelector(":scope > title")?.textContent?.trim() ||
@@ -124,11 +135,12 @@ export async function loadShow(
 
 export async function refreshSubscriptions(
   shows: Show[],
-  fetchShow: (url: string) => Promise<Show> = (url) =>
-    loadShow(url, { keepSubscriptionUrl: true }),
+  fetchShow = loadShow,
 ) {
   const results = await Promise.allSettled(
-    shows.map(({ url }) => fetchShow(url)),
+    shows.map(({ url, feedMethod }) =>
+      fetchShow(url, { keepSubscriptionUrl: true, feedMethod }),
+    ),
   );
   return {
     shows: results.map((result, index) =>

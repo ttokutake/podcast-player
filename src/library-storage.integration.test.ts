@@ -69,6 +69,21 @@ describe("local library persistence", () => {
     expect(readShows()).toEqual([show]);
   });
 
+  it("ignores an invalid RSS method without dropping the show or rewriting history", () => {
+    seed();
+    const key = "podcast-player:shows:v1";
+    const raw = JSON.stringify([{ ...show, feedMethod: "unexpected" }]);
+    values.set(key, raw);
+    expect(readLibrary()).toEqual(previous);
+    expect(values.get(key)).toBe(raw);
+    write.mockImplementationOnce(() => {
+      throw new Error("storage full");
+    });
+    expect(writeShows([{ ...show, feedMethod: "relay" }])).toBe(false);
+    expect(values.get(key)).toBe(raw);
+    expect(readLibrary()).toEqual(previous);
+  });
+
   it("reads older subscriptions without copying descriptions or changing history", () => {
     seed();
     const key = "podcast-player:shows:v1";

@@ -923,6 +923,105 @@ test("scrolls overflowing mini-player titles at a steady pace and wraps them whe
   ).toBe(0);
 });
 
+test("remembers each feed route across reloads but still downloads audio directly", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  const calls = { direct: 0, blocked: 0, relay: 0, audio: 0, audioRelay: 0 };
+  await page.route("**/direct.xml", (route) => {
+    calls.direct++;
+    return route.fulfill({ body: feed("直接", [1]) });
+  });
+  await page.route("**/relay.xml", (route) => {
+    calls.blocked++;
+    return route.abort();
+  });
+  await page.route("**/api/podcast-feed", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      feed: new URL("/relay.xml", page.url()).href,
+    });
+    calls.relay++;
+    return route.fulfill({ body: feed("中継", [calls.relay]) });
+  });
+  await page.route("**/test-audio.wav", (route) => {
+    calls.audio++;
+    return route.fulfill({ contentType: "audio/wav", body: wave });
+  });
+  await page.route("**/api/podcast-audio", (route) => {
+    calls.audioRelay++;
+    return route.abort();
+  });
+  await page.goto("/");
+  await subscribe(page, "/direct.xml", "直接");
+  await subscribe(page, "/relay.xml", "中継");
+  const methods = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem("podcast-player:shows:v1") ?? "[]").map(
+        (show: { feedMethod: string }) => show.feedMethod,
+      ),
+    );
+  expect(await methods()).toEqual(["direct", "relay"]);
+  await page.reload();
+  await page.locator("summary").getByText("中継", { exact: true }).click();
+  await chooseEpisodeAction(page, "中継 2");
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(
+    page.getByRole("img", { name: "ダウンロード済み" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("img", { name: "ダウンロード済み" }),
+  ).toBeVisible();
+  expect(calls).toEqual({
+    direct: 2,
+    blocked: 1,
+    relay: 2,
+    audio: 1,
+    audioRelay: 0,
+  });
+});
+
+test("learns a legacy feed route after a valid refresh and keeps it on invalid RSS", async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  await page.route("**/legacy.xml", (route) => {
+    calls.push("direct");
+    return route.abort();
+  });
+  let valid = true;
+  await page.route("**/api/podcast-feed", (route) => {
+    calls.push("relay");
+    return route.fulfill({ body: valid ? feed("登録済み", [1]) : "<rss/>" });
+  });
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "podcast-player:shows:v1",
+      JSON.stringify([
+        {
+          url: new URL("/legacy.xml", location.href).href,
+          title: "登録済み",
+          episodes: [],
+        },
+      ]),
+    );
+  });
+  await page.reload();
+  await page.locator(".show-summary").click();
+  await expect(page.locator(".show-episodes strong")).toHaveText("登録済み 1");
+  const stored = () =>
+    page.evaluate(() => localStorage.getItem("podcast-player:shows:v1"));
+  const learned = await stored();
+  expect(JSON.parse(learned ?? "[]")[0].feedMethod).toBe("relay");
+  valid = false;
+  await page.clock.setFixedTime(Date.now() + 2 * 60 * 60 * 1000);
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("前回の一覧");
+  expect(await stored()).toBe(learned);
+  expect(calls).toEqual(["direct", "relay", "relay"]);
+});
+
 test("shares the hourly refresh between shows and latest across reloads", async ({
   page,
 }) => {

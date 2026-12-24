@@ -15,6 +15,7 @@ export type Show = {
   url: string;
   title: string;
   artworkUrl?: string;
+  feedMethod?: "direct" | "relay";
   episodes: Episode[];
 };
 
