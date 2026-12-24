@@ -9,7 +9,6 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { isCellularConnection } from "./download-network";
 import { requestDownloadPersistence, useEpisodeDownloads } from "./downloads";
 import { EpisodeRow } from "./episode-row";
-import { Icon } from "./icons";
 import {
   type LibraryView,
   readLibraryView,
@@ -256,10 +255,8 @@ export function App() {
           aria-pressed={view === "shows"}
           onClick={() => selectView("shows")}
         >
-          {refreshing && view === "shows" ? (
+          {refreshing && view === "shows" && (
             <span className="refresh-indicator" aria-hidden="true" />
-          ) : (
-            <Icon name="library" />
           )}
           番組
         </button>
@@ -269,10 +266,8 @@ export function App() {
           aria-pressed={view === "latest"}
           onClick={() => selectView("latest")}
         >
-          {refreshing && view === "latest" ? (
+          {refreshing && view === "latest" && (
             <span className="refresh-indicator" aria-hidden="true" />
-          ) : (
-            <Icon name="inbox" />
           )}
           新着
         </button>
@@ -282,7 +277,6 @@ export function App() {
           aria-pressed={view === "playlist"}
           onClick={() => selectView("playlist")}
         >
-          <Icon name="queue" />
           プレイリスト
         </button>
       </nav>

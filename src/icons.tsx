@@ -1,7 +1,4 @@
 type IconName =
-  | "library"
-  | "inbox"
-  | "queue"
   | "plus"
   | "grip"
   | "chevron"
@@ -30,11 +27,6 @@ export function Icon({ name }: { name: IconName }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {name === "library" && <path d="M5 5v14m5-14v14m5-13 4 12" />}
-      {name === "inbox" && (
-        <path d="M4 13 7 5h10l3 8v5H4v-5Zm0 0h5l1 2h4l1-2h5" />
-      )}
-      {name === "queue" && <path d="M4 6h16M4 12h16M4 18h10" />}
       {name === "plus" && <path d="M12 5v14M5 12h14" />}
       {name === "grip" && (
         <path
