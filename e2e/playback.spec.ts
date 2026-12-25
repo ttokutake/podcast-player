@@ -794,7 +794,10 @@ test("resumes a previously completed episode after pause and reload without clea
     await expect.poll(history).toEqual({ played: true, position: stopped });
     await page.reload();
     await expect(play).toBeEnabled();
-    await expect.poll(history).toEqual({ played: true, position: stopped });
+    // Chromium can truncate a restored seek by one microsecond (2.088681 → 2.088680).
+    await expect.poll(history).toMatchObject({ played: true });
+    const restored = (await history()).position;
+    expect([stopped, Math.trunc(stopped * 1e6) / 1e6]).toContain(restored);
     await start.click();
     await expect.poll(history).toMatchObject({ played: true });
     await expect.poll(position, { intervals: [50] }).toBeGreaterThan(stopped);
@@ -894,4 +897,85 @@ test("a failed replacement keeps the old file and does not interrupt another epi
   await expect.poll(time).toBeGreaterThan(before);
   await page.reload();
   await expect(ready).toHaveCount(2);
+});
+
+test("reopens and reloads the saved playlist offline and advances to the next blob", async ({
+  page,
+  context,
+}) => {
+  await serveTestAudio(page);
+  await openTestShow(page);
+  const titles = ["朝のエピソード", "夕方のエピソード"];
+  for (const title of titles) await chooseEpisodeAction(page, title);
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(page.getByRole("img", { name: "ダウンロード済み" })).toHaveCount(
+    2,
+  );
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.close();
+
+  await context.setOffline(true);
+  const tab = await context.newPage();
+  await tab.setViewportSize({ width: 390, height: 780 });
+  const rows = tab.locator(".playlist li strong");
+  expect((await tab.goto("/"))?.fromServiceWorker()).toBe(true);
+  await expect(rows).toHaveText(titles);
+  expect((await tab.reload())?.fromServiceWorker()).toBe(true);
+  await expect(rows).toHaveText(titles);
+  await tab
+    .locator(".playlist")
+    .getByRole("button", { name: /^朝のエピソード/ })
+    .click();
+  const audio = tab.locator("audio");
+  const position = () => audio.evaluate((a: HTMLAudioElement) => a.currentTime);
+  await expect(audio).toHaveAttribute("src", /^blob:/);
+  await expect.poll(position).toBeGreaterThan(0.3);
+  const first = await audio.getAttribute("src");
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = a.duration - 0.2;
+  });
+  await expect(rows).toHaveText([titles[1]]);
+  await expect(audio).not.toHaveAttribute("src", first ?? "");
+  await expect(audio).toHaveAttribute("src", /^blob:/);
+  const start = await position();
+  await expect.poll(position).toBeGreaterThan(start + 0.3);
+});
+
+test("offline startup keeps the last feed and marks missing audio unavailable", async ({
+  page,
+  context,
+}) => {
+  await page.route("**/test-audio.wav", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.route("**/api/podcast-audio", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await openTestShow(page);
+  await chooseEpisodeAction(page, "朝のエピソード");
+  await expect(
+    page.getByRole("img", { name: "ダウンロードできませんでした" }),
+  ).toBeVisible();
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.close();
+  await context.setOffline(true);
+  const tab = await context.newPage();
+  await tab.clock.setFixedTime(Date.now() + 3600001);
+  await tab.goto("/");
+  await expect(tab.getByRole("alert")).toContainText("前回の一覧");
+  await expect(tab.locator(".show-summary")).toContainText("テスト番組");
+  await tab.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(tab.locator(".playlist li strong")).toHaveText([
+    "朝のエピソード",
+  ]);
+  await expect(
+    tab.getByRole("img", { name: "ダウンロードできませんでした" }),
+  ).toBeVisible();
+  await expect(
+    tab.getByRole("button", { name: "再生", exact: true }),
+  ).toBeDisabled();
 });

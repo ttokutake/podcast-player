@@ -35,6 +35,14 @@
 - RSS更新結果は応答時点の保存済み購読一覧に反映します。別タブで削除された番組を復元せず、追加された番組を保持します。
 - 番組削除は、プレイリスト、再生状態、番組一覧の順に保存します。途中で失敗した場合は、書き込み済みの値を元に戻す処理を試みます。
 
+## 圏外での起動
+
+ビルド時にViteがHTML・JS・CSSの整合性情報を `/sw.js` に埋め込みます。Service Workerは `podcast-player:shell:` で始まる版別キャッシュに一括保存し、取得や検証が失敗すると旧版を維持します。トップ画面のナビゲーションと同一オリジンの対象JS・CSSだけに応答します。音声、RSS、画像、チャプター、APIの保存処理は引き受けません。
+
+通信復帰時には更新を確認し、表示中の画面は維持します。オンラインで通常の再読み込みを行うと、制御下のタブはプレイヤーを作る前に最大3秒だけ更新を待ちます。取得と整合性検証を終えた新版にだけ有効化を依頼し、制御が切り替わったらそのタブだけを内部で一度再読み込みします。ループ防止にはタブ内の `sessionStorage` を使います。圏外・失敗・時間切れでは手元の画面を使い、後から再読み込みしません。
+
+Service Workerの切り替えは同じオリジンの他タブにも及びます。既に読み込んだ画面や音声はそのまま動作し、他タブへ再読み込みを強制しません。有効化時に古い画面用キャッシュだけを削除します。`pnpm dev` では登録しません。ビルド版の検証には開発用と別のポートを使います。
+
 ## RSS・音声中継
 
 - RSSと音声はブラウザからの直接取得を先に試みます。直接取得に失敗した場合は、同じオリジンのWorkerへRSS URLや音声URLをPOSTします。RSSの直接取得でHTTPエラーが返った場合は、そのエラーを表示します。
@@ -75,6 +83,8 @@ PRの `verify` ではDependency Reviewも実行します。依存関係の差分
 `main` 限定の GitHub Environment `cloudflare-builds-production` に変数 `CLOUDFLARE_ACCOUNT_ID` とシークレット `CLOUDFLARE_DEPLOY_TOKEN` を設定します。[アカウントトークン](https://developers.cloudflare.com/workers/authorization/) は Individual Workers の `podcast-player` だけに Editor を付与します。
 
 配信後は Worker のバージョンメッセージと SHA、公開画面、RSS・音声中継を確認します。失敗や応答不明時は配信履歴を確認します。復旧時は `main` の更新を止め、進行中の配信が終了してから [Deployments → Rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) で正常な版に戻し、修正を PR で反映します。
+
+Service Worker導入前の版へ戻す場合、`/sw.js` の削除だけでは登録済みの処理が残ります。正常版の資材と同じ配信に、同じURLで `self.addEventListener("install", e => e.waitUntil(self.skipWaiting()));` だけの[復旧用スクリプト](https://developer.chrome.com/docs/workbox/remove-buggy-service-workers#deploy-a-no-op-service-worker)を含めます。JavaScriptとして200で返し、`fetch` 処理・強制再読み込み・サイトデータ削除は行いません。既存端末がオンラインで更新を取得した後、次の通常アクセスで正常版と保存音声・章・再生位置を確認します。
 
 ### 依存関係の更新
 
