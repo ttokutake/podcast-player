@@ -1,8 +1,14 @@
 import { once } from "node:events";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
+
+test("Wrangler uses the tested relay Worker and built site", () => {
+  const { main, assets } = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
+  expect(realpathSync(main)).toBe(realpathSync("server/worker.ts"));
+  expect(realpathSync(assets.directory)).toBe(realpathSync("dist"));
+});
 
 // A service worker update needs two real builds at the same origin.
 test("one normal reload takes a newly discovered or waiting build, only in the requesting tab", async ({
