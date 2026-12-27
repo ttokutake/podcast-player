@@ -1004,6 +1004,131 @@ test("shares the hourly refresh between shows and latest across reloads", async 
   ).toHaveCount(0);
 });
 
+for (const width of [320, 390]) {
+  test(`summarizes offline refresh failures without interrupting playback at ${width}px`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await serveTestAudio(page);
+    const tab = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const paths = Array.from({ length: 11 }, (_, i) => `/show-${i}.xml`);
+    const feeds = "**/show-*.xml";
+    let requests = 0;
+    let failures = 0;
+    const serve = () =>
+      page.route(feeds, (route) => {
+        requests++;
+        const index = paths.indexOf(new URL(route.request().url()).pathname);
+        return index < failures
+          ? route.fulfill({ status: 503 })
+          : route.fulfill({
+              contentType: "application/rss+xml",
+              body: feed(`番組${index}`, [failures ? 2 : 1]),
+            });
+      });
+    await serve();
+    await page.goto("/");
+    await page.locator(".feed-panel summary").click();
+    await page
+      .getByLabel("RSSフィードのURL")
+      .fill(paths.map((path) => new URL(path, page.url()).href).join("\n"));
+    await tab("登録").click();
+    await expect(page.locator(".show-summary")).toHaveCount(paths.length);
+    await page.locator(".show-summary").filter({ hasText: "番組0" }).click();
+    await chooseEpisodeAction(page, "番組0 1");
+    await tab("プレイリスト").click();
+    await expect(
+      page.getByRole("img", { name: "ダウンロード済み" }),
+    ).toBeVisible();
+    await page.locator(".playlist .episode").click();
+    const audio = page.locator("audio");
+    const time = () =>
+      audio.evaluate((a) => (a as HTMLAudioElement).currentTime);
+    await expect.poll(time).toBeGreaterThan(0);
+    const src = await audio.getAttribute("src");
+    expect(src).toMatch(/^blob:/);
+
+    await page.unroute(feeds);
+    await context.setOffline(true);
+    await tab("新着").click();
+    const notice = page.getByRole("alert");
+    await expect(notice).toHaveText(
+      "番組を更新できませんでした。前回の一覧を表示しています。",
+    );
+    expect((await notice.boundingBox())?.height).toBeLessThanOrEqual(60);
+    const rows = page.locator(".latest-view li");
+    await expect(rows).toHaveCount(paths.length);
+    await expect(rows.first()).toBeInViewport();
+    const position = await time();
+    await expect.poll(time).toBeGreaterThan(position);
+    await rows.last().scrollIntoViewIfNeeded();
+    await serve();
+    await context.setOffline(false);
+    await expect(rows.last()).toBeInViewport();
+    await tab("番組").click();
+    await expect(notice).toContainText("前回の一覧");
+    expect(requests).toBe(paths.length);
+
+    const now = Date.now();
+    failures = 2;
+    await page.clock.setFixedTime(now + 3600001);
+    await tab("新着").click();
+    await expect(notice).toHaveText("2番組を更新できませんでした。");
+    await expect(rows.locator("strong")).toContainText([
+      "番組0 1",
+      "番組1 1",
+      "番組2 2",
+    ]);
+    await tab("番組").click();
+    const marked = page
+      .locator(".show-summary")
+      .filter({ hasText: "更新失敗" });
+    await expect(marked).toHaveCount(2);
+    await expect(marked).toContainText([
+      "番組0（更新失敗）",
+      "番組1（更新失敗）",
+    ]);
+    failures = 0;
+    await page.clock.setFixedTime(now + 7200002);
+    await tab("新着").click();
+    await expect(
+      page.locator(".latest-view strong").filter({ hasText: "番組2 1" }),
+    ).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await expect(audio).toHaveAttribute("src", src ?? "");
+    await expect(audio).toHaveJSProperty("paused", false);
+    expect(requests).toBe(3 * paths.length);
+  });
+}
+
+test("does not promise a previous list when no episodes are available", async ({
+  page,
+}) => {
+  await page.route("**/empty.xml", (route) => route.fulfill({ status: 503 }));
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "podcast-player:shows:v1",
+      JSON.stringify([
+        {
+          title: "番組",
+          url: new URL("/empty.xml", location.href).href,
+          episodes: [],
+        },
+      ]),
+    );
+  });
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toHaveText(
+    "番組を更新できませんでした。",
+  );
+  await page.getByRole("button", { name: "新着", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "番組を更新できませんでした。",
+  );
+});
+
 test("keeps cached episodes during refresh and never restores a deleted show", async ({
   page,
 }) => {
