@@ -44,6 +44,25 @@ export function LibraryViews({
       : [];
   const latest =
     view === "latest" ? newestEpisodes(shows, played, Date.now()) : [];
+  const failed = feedError?.failed;
+  const allFailed = failed?.size === shows.length;
+  let refreshMessage = "";
+  if (failed?.size) {
+    const hasList =
+      view === "latest"
+        ? latest.length > 0
+        : shows.some((show) => show.episodes.length > 0);
+    refreshMessage = allFailed
+      ? "番組を更新できませんでした。"
+      : `${failed.size}番組を更新できませんでした。`;
+    if (allFailed && hasList) refreshMessage += "前回の一覧を表示しています。";
+  }
+  const notice = feedError && (
+    <p role="alert" className={refreshMessage ? "refresh-notice" : undefined}>
+      {refreshMessage}
+      {feedError.message}
+    </p>
+  );
   return (
     <>
       {view === "shows" ? (
@@ -57,11 +76,15 @@ export function LibraryViews({
             </summary>
             <FeedForm library={library} notify={notify} />
           </details>
-          {feedError && <p role="alert">{feedError}</p>}
+          {notice}
           {playlistError && <p role="alert">{playlistError}</p>}
           {sortedShows.map((show) => (
             <div className="show-card" key={show.url}>
-              <ShowEpisodes show={show} renderEpisode={renderEpisode} />
+              <ShowEpisodes
+                show={show}
+                failed={!allFailed && failed?.has(show.url)}
+                renderEpisode={renderEpisode}
+              />
               <ShowActions
                 show={show}
                 canRemove={!busy || refreshing}
@@ -84,7 +107,7 @@ export function LibraryViews({
           key="latest"
           aria-label="新着エピソード"
         >
-          {feedError && <p role="alert">{feedError}</p>}
+          {notice}
           {playlistError && <p role="alert">{playlistError}</p>}
           {latest.length ? (
             <ul>
@@ -230,9 +253,11 @@ function FeedForm({
 
 function ShowEpisodes({
   show,
+  failed,
   renderEpisode,
 }: {
   show: Show;
+  failed?: boolean;
   renderEpisode: (item: Episode, details: string, show?: Show) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -242,7 +267,10 @@ function ShowEpisodes({
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="show-summary">
         <Cover title={show.title} url={show.artworkUrl} />
-        <span>{show.title}</span>
+        <span>
+          {show.title}
+          {failed && <small>（更新失敗）</small>}
+        </span>
       </summary>
       {open && (
         <div className="show-episodes">
