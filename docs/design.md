@@ -80,7 +80,7 @@ PRの `verify` ではDependency Reviewも実行します。依存関係の差分
 
 [CI](../.github/workflows/ci.yml) の `publish` は保護された `main` への push の初回実行だけが対象です。`verify` と同じ SHA の CodeQL 成功を確認し、E2E 済みの `dist/`、ドライランで生成した中継 Worker、`wrangler.jsonc` を同じ実行から受け取ります。配信を直列化し、直前に重複ビルドと `main` の更新がないことを確認して、再ビルドせず Wrangler で配信します。
 
-`main` 限定の GitHub Environment `cloudflare-builds-production` に変数 `CLOUDFLARE_ACCOUNT_ID` とシークレット `CLOUDFLARE_DEPLOY_TOKEN` を設定します。[アカウントトークン](https://developers.cloudflare.com/workers/authorization/) は Individual Workers の `podcast-player` だけに Editor を付与します。
+GitHub の Repository Variables に `CLOUDFLARE_ACCOUNT_ID` を設定します。`main` 限定の GitHub Environment `cloudflare-production` にシークレット `CLOUDFLARE_DEPLOY_TOKEN` を設定します。[アカウントトークン](https://developers.cloudflare.com/workers/authorization/) は Individual Workers の `podcast-player` だけに Editor を付与します。
 
 配信後は Worker のバージョンメッセージと SHA、公開画面、RSS・音声中継を確認します。失敗や応答不明時は配信履歴を確認します。復旧時は `main` の更新を止め、進行中の配信が終了してから [Deployments → Rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) で正常な版に戻し、修正を PR で反映します。
 
