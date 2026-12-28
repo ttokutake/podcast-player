@@ -121,7 +121,7 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: cloudflare-builds-production
+    environment: cloudflare-production
     permissions:
       actions: read
       checks: read
