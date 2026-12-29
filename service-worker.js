@@ -4,11 +4,18 @@ const { version, files } = self.shell;
 const cacheName = prefix + version;
 
 async function install() {
+  // A failed addAll leaves this version's cache behind. On the next
+  // install, bypass any mismatched response still fresh in the HTTP cache.
+  const retry = await caches.has(cacheName);
   const cache = await caches.open(cacheName);
   // One atomic batch. Also reject a successful response from a different build.
   const requests = Object.entries(files).map(
     ([path, integrity]) =>
-      new Request(path, { integrity, cache: "reload", redirect: "error" }),
+      new Request(path, {
+        integrity,
+        cache: !retry && path.startsWith("/assets/") ? "default" : "reload",
+        redirect: "error",
+      }),
   );
   await cache.addAll(requests);
 }
