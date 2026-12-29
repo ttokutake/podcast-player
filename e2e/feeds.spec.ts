@@ -1388,12 +1388,25 @@ test.describe("playlist artwork", () => {
         expect(Math.abs(Math.min(...gaps))).toBeLessThan(1);
         return (await popover.boundingBox())?.width ?? 0;
       };
+      const dialog = page.getByRole("dialog", { name: "削除して良いですか？" });
+      const expectCentered = async () => {
+        await expect(dialog).toBeInViewport({ ratio: 1 });
+        const offset = await dialog.evaluate((element) => {
+          const { top, bottom, left, right } = element.getBoundingClientRect();
+          return Math.max(
+            Math.abs(top + bottom - innerHeight),
+            Math.abs(left + right - innerWidth),
+          );
+        });
+        expect(offset).toBeLessThanOrEqual(1);
+      };
       const showMenu = button("番組の操作: 朝の散歩");
       await expect(showMenu.locator("svg")).toBeVisible();
       await page.locator(".feed-panel summary").tap();
       await showMenu.tap();
       const showWidth = await expectTextMenu(["RSS URLをコピー", "番組を削除"]);
       await button("番組を削除: 朝の散歩").tap();
+      await expectCentered();
       await button("キャンセル").tap();
       await expect(showMenu).toBeFocused();
       await page.locator(".show-summary").tap();
@@ -1411,7 +1424,7 @@ test.describe("playlist artwork", () => {
       const queuedLabels = ["プレイリストから削除", "再生済みにする"];
       await expectTextMenu(queuedLabels);
       await remove.tap();
-      const dialog = page.getByRole("dialog", { name: "削除して良いですか？" });
+      await expectCentered();
       await expect(dialog).toContainText("朝の散歩 2");
       await button("キャンセル").tap();
       await expect(menu).toBeFocused();
@@ -1459,6 +1472,7 @@ test.describe("playlist artwork", () => {
         style.parentNode?.removeChild(style),
       );
       await remove.press("Enter");
+      await expectCentered();
       await expect(dialog).toContainText("朝の散歩 2");
       await page.keyboard.press("Escape");
       await expect(remove).toBeFocused();
@@ -1491,6 +1505,7 @@ test.describe("playlist artwork", () => {
       ]);
       expect(playlistWidth).toBeGreaterThan(showWidth);
       await remove.tap();
+      await expectCentered();
       await button("削除").tap();
       await button("新着").tap();
       await expect(latestAdd).toBeEnabled();
