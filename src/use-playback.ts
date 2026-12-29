@@ -31,6 +31,7 @@ export function usePlayback(
   const nextPlaylistIndex = useRef<number | null>(null);
   const markedWhileSelected = useRef(false);
   const [playing, setPlaying] = useState(false);
+  const [stopAtEnd, setStopAtEnd] = useState(false);
   const [preloading, setPreloading] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -40,7 +41,9 @@ export function usePlayback(
   const selectedItem = selectedIndex < 0 ? undefined : playlist[selectedIndex];
   const selectedDownload = downloadFor(selectedItem);
   const upcoming =
-    preloading && selectedItem ? playlist[selectedIndex + 1] : undefined;
+    preloading && !stopAtEnd && selectedItem
+      ? playlist[selectedIndex + 1]
+      : undefined;
   const upcomingDownload = downloadFor(upcoming);
   const takeAudioSource = useNextAudio(
     upcoming?.id,
@@ -133,6 +136,7 @@ export function usePlayback(
     }
     if (item.id === episode?.id)
       return fromPlaylist ? startCurrentPlayback() : undefined;
+    setStopAtEnd(false);
     loadEpisode(item);
     update({ ...current.current, episodeId: item.id });
     if (fromPlaylist) return playAudio();
@@ -172,6 +176,7 @@ export function usePlayback(
   }
 
   function closePlayer() {
+    setStopAtEnd(false);
     loadedEpisode.current = null;
     nextPlaylistIndex.current = null;
     audio.current?.pause();
@@ -292,7 +297,7 @@ export function usePlayback(
     if (!episode || loadedEpisode.current !== episode.id) return;
     // Do not save the outgoing track’s final time while loading the next one.
     loadedEpisode.current = null;
-    const index = nextPlaylistIndex.current;
+    const index = stopAtEnd ? null : nextPlaylistIndex.current;
     const next = index === null ? undefined : playlist[index];
     nextPlaylistIndex.current = index !== null && next ? index + 1 : null;
     if (next) {
@@ -359,6 +364,8 @@ export function usePlayback(
     playlistEpisodeRemoved,
     playlistReordered,
     showRemoved,
+    stopAtEnd,
+    toggleStopAtEnd: () => setStopAtEnd((enabled) => !enabled),
     togglePlayback,
     startCurrentPlayback,
     seekTo,

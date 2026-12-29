@@ -3,9 +3,7 @@ import {
   defaultPlayback,
   parsePlayback,
   readPlayback,
-  readVolume,
   writePlayback,
-  writeVolume,
 } from "./storage";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -40,7 +38,7 @@ describe("saved playback", () => {
     });
   });
 
-  it("stores playback and volume independently, including mute", () => {
+  it("restores saved playback", () => {
     const values = new Map<string, string>();
     vi.stubGlobal("localStorage", {
       getItem: (key: string) => values.get(key) ?? null,
@@ -50,15 +48,8 @@ describe("saved playback", () => {
       episodeId: "episode",
       episodes: { episode: { position: 12, played: false } },
     };
-    expect(readVolume()).toBe(1);
     expect(writePlayback(state)).toBe(true);
-    writeVolume(0);
-    expect(readVolume()).toBe(0);
     expect(readPlayback()).toEqual(state);
-    writeVolume(1.25);
-    expect(readVolume()).toBe(1);
-    writeVolume(-1);
-    expect(readVolume()).toBe(1);
   });
 
   it("falls back when the browser disallows access to storage", () => {
@@ -70,8 +61,6 @@ describe("saved playback", () => {
       setItem: unavailable,
     });
     expect(readPlayback()).toEqual(defaultPlayback);
-    expect(readVolume()).toBe(1);
     expect(writePlayback(defaultPlayback)).toBe(false);
-    expect(() => writeVolume(0.25)).not.toThrow();
   });
 });

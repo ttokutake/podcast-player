@@ -93,7 +93,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await page.clock.runFor(3000);
   await expect(toast).toBeEmpty();
   await page.clock.resume();
-  const volumeButton = player.getByRole("button", { name: "音量調整" });
+  const stop = player.getByRole("button", { name: "エピソード終了時停止" });
   const controlPositions = await player
     .locator(".controls")
     .evaluate((controls) => {
@@ -104,23 +104,17 @@ test("plays audio and restores each episode's position", async ({ page }) => {
         playCenter: controls.querySelector(".play")?.getBoundingClientRect().x,
         playWidth: controls.querySelector(".play")?.getBoundingClientRect()
           .width,
-        volumeEnd: controls.querySelector(".volume")?.getBoundingClientRect()
+        stopEnd: controls.querySelector(".stop-at-end")?.getBoundingClientRect()
           .right,
       };
     });
   expect(
     (controlPositions.playCenter ?? 0) + (controlPositions.playWidth ?? 0) / 2,
   ).toBeCloseTo(controlPositions.center);
-  expect(controlPositions.volumeEnd).toBeCloseTo(controlPositions.end);
-  await expect(volumeButton).toHaveAttribute("aria-expanded", "false");
-  await volumeButton.click();
-  await expect(volumeButton).toHaveAttribute("aria-expanded", "true");
-  const volume = player.getByRole("slider", { name: "音量", exact: true });
-  await volume.fill("0.4");
-  await expect(page.locator("audio")).toHaveJSProperty("volume", 0.4);
-  await volumeButton.click();
-  await expect(volumeButton).toHaveAttribute("aria-expanded", "false");
-  await expect(volume).toBeHidden();
+  expect(controlPositions.stopEnd).toBeCloseTo(controlPositions.end);
+  await expect(stop).toHaveAttribute("aria-pressed", "false");
+  await stop.press("Space");
+  await expect(stop).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "再生", exact: true }).click();
   await expect(toast).toBeEmpty();
   const audio = page.locator("audio");
@@ -156,10 +150,12 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await pauseAndResetPosition();
   await slider.press("ArrowRight");
   await expectSeekPosition(0.1);
+  await expect(stop).toHaveAttribute("aria-pressed", "true");
   await page
     .getByRole("button", { name: "夕方のエピソード", exact: true })
     .click();
   await expect(slider).toBeEnabled();
+  await expect(stop).toHaveAttribute("aria-pressed", "false");
   // Metadata can enable the slider before Chromium decodes the new audio.
   await player.getByRole("button", { name: "再生", exact: true }).click();
   await expect.poll(readAudioPosition).toBeGreaterThan(0.2);
@@ -168,10 +164,12 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await expectSeekPosition(0.1);
   await slider.press("ArrowRight");
   await expectSeekPosition(0.2);
+  await stop.click();
   await page.reload();
   await page.getByRole("button", { name: "番組", exact: true }).click();
   await details.click();
   await expect(slider).toHaveValue("0.2");
+  await expect(stop).toHaveAttribute("aria-pressed", "false");
   await page
     .locator("summary")
     .getByText("テスト番組", { exact: true })
@@ -194,9 +192,6 @@ test("plays audio and restores each episode's position", async ({ page }) => {
   await page.reload();
   await details.click();
   await expect(slider).toHaveValue("10");
-  await expect(page.locator("audio")).toHaveJSProperty("volume", 0.4);
-  await volumeButton.click();
-  await expect(volume).toHaveValue("0.4");
   await expect(page.locator(".times span")).toHaveText(["0:00:10", "0:00:24"]);
   await page.locator(".show-summary").click();
   await actions(page, "夕方のエピソード").click();
@@ -899,6 +894,61 @@ test("a failed replacement keeps the old file and does not interrupt another epi
   await expect(ready).toHaveCount(2);
 });
 
+test("stops once at the end offline and leaves the next saved episode playable", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await serveTestAudio(page);
+  await openTestShow(page);
+  for (const title of ["朝のエピソード", "夕方のエピソード"])
+    await chooseEpisodeAction(page, title);
+  await page.getByRole("button", { name: "プレイリスト", exact: true }).click();
+  await expect(page.getByRole("img", { name: "ダウンロード済み" })).toHaveCount(
+    2,
+  );
+  await context.setOffline(true);
+
+  const player = page.getByRole("region", { name: "プレイヤー" });
+  const details = player.getByRole("heading").getByRole("button");
+  const stop = player.getByRole("button", { name: "エピソード終了時停止" });
+  const audio = player.locator("audio");
+  await player.getByRole("button", { name: "再生", exact: true }).click();
+  await expect(stop).toBeHidden();
+  await details.click();
+  await expect(audio).toHaveJSProperty("duration", 24);
+  await stop.click();
+  await expect(stop).toHaveAttribute("aria-pressed", "true");
+  await expect(audio).toHaveJSProperty("paused", false);
+  await audio.evaluate((media: HTMLAudioElement) => {
+    media.currentTime = media.duration - 0.25;
+  });
+  await expect(player).toHaveCount(0);
+  await expect(page.locator(".playlist li strong")).toHaveText([
+    "夕方のエピソード",
+  ]);
+  const morning = JSON.stringify([
+    new URL("/test-show.xml", page.url()).href,
+    "0",
+  ]);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("podcast-player:v1") ?? "{}"),
+    ),
+  ).toEqual({
+    episodeId: "",
+    episodes: { [morning]: { position: 0, played: true } },
+  });
+  await page
+    .locator(".playlist")
+    .getByRole("button", { name: /^夕方のエピソード/ })
+    .click();
+  await details.click();
+  await expect(stop).toHaveAttribute("aria-pressed", "false");
+  await expect(audio).toHaveAttribute("src", /^blob:/);
+  await expect(audio).toHaveJSProperty("paused", false);
+});
+
 test("reopens and reloads the saved playlist offline and advances to the next blob", async ({
   page,
   context,
@@ -933,6 +983,11 @@ test("reopens and reloads the saved playlist offline and advances to the next bl
   await expect(audio).toHaveAttribute("src", /^blob:/);
   await expect.poll(position).toBeGreaterThan(0.3);
   const first = await audio.getAttribute("src");
+  await tab.locator(".player h2 button").click();
+  const stop = tab.getByRole("button", { name: "エピソード終了時停止" });
+  await stop.click();
+  await stop.click();
+  await expect(stop).toHaveAttribute("aria-pressed", "false");
   await audio.evaluate((a: HTMLAudioElement) => {
     a.currentTime = a.duration - 0.2;
   });
