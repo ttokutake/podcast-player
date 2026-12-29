@@ -311,7 +311,7 @@ details[open] .show-summary::before {
   color: white;
 }
 @media (max-width: 36rem) {
-  .delete-dialog {
+  .delete-dialog:has(.refresh-confirm) {
     inset: auto 0 0;
     inline-size: 100%;
     max-inline-size: none;
