@@ -578,15 +578,13 @@ input[type="range"] {
 }
 .player .stop-at-end {
   justify-self: end;
-  font-size: 0.75rem;
-  line-height: 1.3;
-}
-.stop-at-end span {
-  display: block;
 }
 .player .stop-at-end[aria-pressed="true"] {
   background: var(--lime);
   color: var(--green);
+}
+:where(.stop-at-end)[aria-pressed="true"] .icon {
+  fill: currentColor;
 }
 .player .player-detail-toggle {
   display: flex;
