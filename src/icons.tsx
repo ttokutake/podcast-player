@@ -2,6 +2,7 @@ type IconName =
   | "plus"
   | "grip"
   | "chevron"
+  | "sleep"
   | "play"
   | "pause"
   | "back"
@@ -34,6 +35,12 @@ export function Icon({ name }: { name: IconName }) {
         />
       )}
       {name === "chevron" && <path d="m6 15 6-6 6 6" />}
+      {name === "sleep" && (
+        <>
+          <path d="M10 3a9.25 9.25 0 1 0 11 11A9 9 0 0 1 10 3Z" />
+          <path d="M15.5 3.5H21l-5.5 6H21" fill="none" />
+        </>
+      )}
       {name === "play" && (
         <path d="M8 4.75 20 12 8 19.25Z" fill="currentColor" stroke="none" />
       )}

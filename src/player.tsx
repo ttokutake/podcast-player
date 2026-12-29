@@ -260,11 +260,11 @@ export function Player({
             type="button"
             hidden={!expanded}
             aria-label="エピソード終了時停止"
+            title="このエピソードの終了時に停止"
             aria-pressed={player.stopAtEnd}
             onClick={player.toggleStopAtEnd}
           >
-            終了時停止
-            <span aria-hidden="true">{player.stopAtEnd ? "ON" : "OFF"}</span>
+            <Icon name="sleep" />
           </button>
         </div>
       </div>
