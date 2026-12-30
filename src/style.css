@@ -360,6 +360,22 @@ details[open] .show-summary::before {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+.episode-cover,
+.episode-add {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+.episode-cover {
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+.episode-add[aria-disabled="true"] {
+  cursor: default;
+}
 .episode-text > * {
   display: block;
 }

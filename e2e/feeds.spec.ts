@@ -1408,6 +1408,55 @@ test("reorders the playlist with the drag handle and persists the order", async 
 test.describe("playlist artwork", () => {
   test.use({ hasTouch: true });
   for (const width of [320, 390]) {
+    test(`adds titles once from Shows and Latest without selecting them at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      let downloads = 0;
+      await page.route("**/test-audio.wav", (route) => {
+        downloads++;
+        return route.fulfill({ contentType: "audio/wav", body: wave });
+      });
+      await page.route("**/titles.xml", (route) =>
+        route.fulfill({
+          contentType: "application/rss+xml",
+          body: feed("散歩", [1, 2]),
+        }),
+      );
+      await page.goto("/");
+      await subscribe(page, "/titles.xml", "散歩");
+      await page.locator(".show-summary").tap();
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true });
+      for (const day of [1, 2]) {
+        if (day === 2) await button("新着").tap();
+        const title = `散歩 ${day}`;
+        const add = button(`プレイリストに追加する: ${title}`);
+        if (width === 320) await add.locator("strong").tap();
+        else await add.press(day === 1 ? "Enter" : "Space");
+        const added = button(`プレイリストに追加済み: ${title}`);
+        await expect(added).toBeDisabled();
+        await expect(added).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(page.locator(".player")).toHaveCount(0);
+        await expect(
+          page.getByRole("img", { name: "ダウンロード済み" }),
+        ).toHaveCount(day);
+      }
+      await expect(button("プレイリストから削除: 散歩 2")).toBeVisible();
+      await button("プレイリスト").tap();
+      await page.reload();
+      await expect(page.locator(".playlist li strong")).toHaveText([
+        "散歩 1",
+        "散歩 2",
+      ]);
+      await expect(
+        page.getByRole("img", { name: "ダウンロード済み" }),
+      ).toHaveCount(2);
+      expect(downloads).toBe(2);
+    });
+
     test(`uses direct actions only in Latest and keeps menus in Shows and Playlist at ${width}px`, async ({
       page,
     }) => {
