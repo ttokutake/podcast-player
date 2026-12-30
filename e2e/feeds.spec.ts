@@ -378,6 +378,64 @@ async function openQueue(page: Page) {
   return { list, player };
 }
 
+test("keeps the next track and saved positions when removing an earlier episode", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  const { list, player } = await openQueue(page);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  const seek = player.getByRole("slider", { name: "再生位置" });
+  const stop = player.getByRole("button", { name: "エピソード終了時停止" });
+  const audio = player.locator("audio");
+
+  // Save a position on 4, then leave it before its stop request can fire.
+  await list.getByRole("button", { name: /^連続再生 4/ }).click();
+  await player.getByRole("button", { name: "一時停止", exact: true }).click();
+  await player.getByRole("heading").getByRole("button").click();
+  await seek.fill("7.5");
+  await stop.click();
+  await expect(stop).toHaveAttribute("aria-pressed", "true");
+  await list.getByRole("button", { name: /^連続再生 2/ }).click();
+  await expect(stop).toHaveAttribute("aria-pressed", "false");
+  await chooseEpisodeAction(
+    page,
+    "連続再生 1",
+    "プレイリストから削除: 連続再生 1",
+  );
+  await page.getByRole("button", { name: "削除", exact: true }).click();
+
+  // Removing 1 must not skip 3. Stop on 3 and leave 4 untouched.
+  for (const track of [2, 3]) {
+    await expect(player.getByRole("heading")).toHaveText(`連続再生 ${track}`);
+    await expect(audio).toHaveJSProperty("paused", false);
+    await expect(seek).toBeEnabled();
+    if (track === 3) await stop.click();
+    await seek.fill("23.8");
+  }
+  await expect(player).toHaveCount(0);
+  await page.reload();
+  await expect(list.locator("li strong")).toHaveText(["連続再生 4"]);
+  await expect(player).toHaveCount(0);
+  const id = (day: number) =>
+    JSON.stringify([new URL("/queue-feed.xml", page.url()).href, String(day)]);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("podcast-player:v1") ?? "{}"),
+    ),
+  ).toEqual({
+    episodeId: "",
+    episodes: {
+      [id(2)]: { played: true, position: 0 },
+      [id(3)]: { played: true, position: 0 },
+      [id(4)]: { played: false, position: 7.5 },
+    },
+  });
+});
+
 test("prepares only the next saved audio, discards stale URLs and hands off offline", async ({
   page,
   context,

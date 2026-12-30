@@ -46,4 +46,28 @@ describe("playback rules", () => {
     ).toBe(3);
     expect(nextIndexAfterRemoval(queue, [], null)).toBeNull();
   });
+
+  it("preserves the next episode through batch removal and a later append", () => {
+    // A show can remove several episodes at once. Track IDs, not cursor offsets.
+    const original = [...queue, { ...queue[0], id: "d" }];
+    const ids = original.map(({ id }) => id);
+    const appended = { ...queue[0], id: "e" };
+    for (const [index, playing] of ids.entries()) {
+      const others = ids.filter((id) => id !== playing);
+      for (let mask = 0; mask < 2 ** others.length; mask++) {
+        const removed = others.filter((_, i) => mask & (1 << i));
+        const keep = (id: string) => !removed.includes(id);
+        const remaining = original.filter(({ id }) => keep(id));
+        const extended = [...remaining, appended];
+        const first = ids.slice(index + 1).find(keep) ?? appended.id;
+        const expected = extended.findIndex(({ id }) => id === first);
+        const next = nextIndexAfterRemoval(original, remaining, index + 1);
+        const trace = JSON.stringify({ playing, removed });
+        expect(next, trace).toBe(expected);
+        expect(nextIndexAfterRemoval(remaining, extended, next), trace).toBe(
+          expected,
+        );
+      }
+    }
+  });
 });
