@@ -178,7 +178,10 @@ export function App() {
         playing={selected && player.playing}
         played={played}
         onRedownload={() => requestDownload(item)}
-        onSelect={() => void player.selectEpisode(item, view === "playlist")}
+        onSelect={() => void player.selectEpisode(item, false)}
+        onPlay={
+          queued ? () => void player.selectEpisode(queued, true) : undefined
+        }
         onMove={
           view === "playlist" && playlist.length > 1
             ? (target) => moveEpisode(item.id, target)

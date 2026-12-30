@@ -20,6 +20,7 @@ type Props = {
   playing: boolean;
   played: boolean;
   onSelect: () => void;
+  onPlay?: () => void;
   onRedownload: () => void;
   onPlaylistChange: () => void;
   onMove?: (targetId: string) => void;
@@ -33,10 +34,12 @@ export function EpisodeRow(props: Props) {
     artworkUrl,
     artworkTitle,
     view,
+    added,
     download,
     selected,
     playing,
     onSelect,
+    onPlay,
     onMove,
   } = props;
   const labelId = useId();
@@ -92,11 +95,61 @@ export function EpisodeRow(props: Props) {
     return target.dataset.playlistId;
   }
 
+  const label = (
+    <span className="episode-text" id={labelId}>
+      {playing && (
+        <span className="playing-label" aria-hidden="true">
+          再生中
+        </span>
+      )}
+      <strong>{item.title}</strong>
+      {details && <span>{details}</span>}
+    </span>
+  );
+
+  const inPlaylist = view === "playlist";
+  const titleAction = added
+    ? {
+        name: playing ? "再生中" : "再生",
+        onClick: download === "ready" && !playing ? onPlay : undefined,
+      }
+    : { name: "プレイリストに追加する", onClick: props.onPlaylistChange };
+  const select = (
+    <button
+      className={inPlaylist ? "episode" : "episode-cover"}
+      type="button"
+      aria-pressed={selected}
+      aria-labelledby={labelId}
+      aria-describedby={download ? statusId : undefined}
+      title={inPlaylist ? undefined : "プレイヤーで開く"}
+      onClick={inPlaylist ? onPlay : onSelect}
+    >
+      {download ? (
+        <span
+          className="playlist-cover"
+          id={statusId}
+          role="img"
+          aria-label={downloadLabels[download]}
+        >
+          <Cover title={artworkTitle} url={artworkUrl} />
+          {download !== "ready" && (
+            <span className={`download-state ${download}`}>
+              <Icon name={download === "downloading" ? "spinner" : "warning"} />
+            </span>
+          )}
+        </span>
+      ) : (
+        <Cover title={artworkTitle} url={artworkUrl} />
+      )}
+      {inPlaylist && label}
+    </button>
+  );
+
   return (
     <li
       className="episode-row"
       data-selected={selected || undefined}
-      data-playlist-id={view === "playlist" ? item.id : undefined}
+      data-playlist-id={inPlaylist ? item.id : undefined}
       data-dragging={dragging || undefined}
     >
       {onMove && (
@@ -143,43 +196,23 @@ export function EpisodeRow(props: Props) {
           <Icon name="grip" />
         </button>
       )}
-      <button
-        className="episode"
-        type="button"
-        aria-pressed={selected}
-        aria-labelledby={download ? labelId : undefined}
-        aria-describedby={download ? statusId : undefined}
-        onClick={onSelect}
-      >
-        {download ? (
-          <span
-            className="playlist-cover"
-            id={statusId}
-            role="img"
-            aria-label={downloadLabels[download]}
+      {inPlaylist ? (
+        select
+      ) : (
+        <div className="episode">
+          {select}
+          <button
+            type="button"
+            className="episode-add"
+            aria-label={`${titleAction.name}: ${item.title}`}
+            aria-describedby={download ? statusId : undefined}
+            aria-disabled={!titleAction.onClick}
+            onClick={titleAction.onClick}
           >
-            <Cover title={artworkTitle} url={artworkUrl} />
-            {download !== "ready" && (
-              <span className={`download-state ${download}`}>
-                <Icon
-                  name={download === "downloading" ? "spinner" : "warning"}
-                />
-              </span>
-            )}
-          </span>
-        ) : (
-          <Cover title={artworkTitle} url={artworkUrl} />
-        )}
-        <span className="episode-text" id={labelId}>
-          {playing && (
-            <span className="playing-label" aria-hidden="true">
-              再生中
-            </span>
-          )}
-          <strong>{item.title}</strong>
-          {details && <span>{details}</span>}
-        </span>
-      </button>
+            {label}
+          </button>
+        </div>
+      )}
       {view === "latest" ? (
         <LatestActions {...props} />
       ) : (
