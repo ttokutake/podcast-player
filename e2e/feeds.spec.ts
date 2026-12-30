@@ -1408,7 +1408,7 @@ test("reorders the playlist with the drag handle and persists the order", async 
 test.describe("playlist artwork", () => {
   test.use({ hasTouch: true });
   for (const width of [320, 390]) {
-    test(`adds titles once from Shows and Latest without selecting them at ${width}px`, async ({
+    test(`adds titles once and plays saved episodes from Shows and Latest at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 740 });
@@ -1434,15 +1434,19 @@ test.describe("playlist artwork", () => {
         const add = button(`プレイリストに追加する: ${title}`);
         if (width === 320) await add.locator("strong").tap();
         else await add.press(day === 1 ? "Enter" : "Space");
-        const added = button(`プレイリストに追加済み: ${title}`);
-        await expect(added).toBeDisabled();
-        await expect(added).toBeFocused();
+        const play = button(`再生: ${title}`);
+        await expect(play).toBeEnabled();
+        await expect(play).toBeFocused();
+        const player = page.locator(".player");
+        if (day === 1) await expect(player).toHaveCount(0);
+        else await expect(player.locator("h2")).toHaveText("散歩 1");
+        if (width === 320) await play.tap();
+        else await play.press(day === 1 ? "Space" : "Enter");
+        await expect(player.locator("h2")).toHaveText(title);
+        await expect(button(`再生中: ${title}`)).toBeDisabled();
         await page.keyboard.press("Enter");
         await expect(page.getByRole("dialog")).toHaveCount(0);
-        await expect(page.locator(".player")).toHaveCount(0);
-        await expect(
-          page.getByRole("img", { name: "ダウンロード済み" }),
-        ).toHaveCount(day);
+        await expect(player.locator("audio")).toHaveJSProperty("paused", false);
       }
       await expect(button("プレイリストから削除: 散歩 2")).toBeVisible();
       await button("プレイリスト").tap();

@@ -20,6 +20,7 @@ type Props = {
   playing: boolean;
   played: boolean;
   onSelect: () => void;
+  onPlay?: () => void;
   onRedownload: () => void;
   onPlaylistChange: () => void;
   onMove?: (targetId: string) => void;
@@ -38,6 +39,7 @@ export function EpisodeRow(props: Props) {
     selected,
     playing,
     onSelect,
+    onPlay,
     onMove,
   } = props;
   const labelId = useId();
@@ -106,6 +108,12 @@ export function EpisodeRow(props: Props) {
   );
 
   const inPlaylist = view === "playlist";
+  const titleAction = added
+    ? {
+        name: playing ? "再生中" : "再生",
+        onClick: download === "ready" && !playing ? onPlay : undefined,
+      }
+    : { name: "プレイリストに追加する", onClick: props.onPlaylistChange };
   const select = (
     <button
       className={inPlaylist ? "episode" : "episode-cover"}
@@ -114,7 +122,7 @@ export function EpisodeRow(props: Props) {
       aria-labelledby={labelId}
       aria-describedby={download ? statusId : undefined}
       title={inPlaylist ? undefined : "プレイヤーで開く"}
-      onClick={onSelect}
+      onClick={inPlaylist ? onPlay : onSelect}
     >
       {download ? (
         <span
@@ -196,9 +204,10 @@ export function EpisodeRow(props: Props) {
           <button
             type="button"
             className="episode-add"
-            aria-label={`${added ? "プレイリストに追加済み" : "プレイリストに追加する"}: ${item.title}`}
-            aria-disabled={added}
-            onClick={added ? undefined : props.onPlaylistChange}
+            aria-label={`${titleAction.name}: ${item.title}`}
+            aria-describedby={download ? statusId : undefined}
+            aria-disabled={!titleAction.onClick}
+            onClick={titleAction.onClick}
           >
             {label}
           </button>
