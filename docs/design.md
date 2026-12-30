@@ -67,7 +67,7 @@ Service Workerの切り替えは同じオリジンの他タブにも及びます
 
 GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージします。PR では配信せず、公開プレビュー URL は `preview_urls: false` で無効にします。
 
-CodeQLはPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
+CodeQL（Default setup）はPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
 
 `main` へのマージには、必須チェック `verify` に加えて [CodeQL merge protection](https://github.com/ttokutake/podcast-player/rules/29561045) が適用されます。CodeQLの解析ジョブが成功しても、PRで新たに検出したアラートが次の基準に該当するとマージできません。解析中や必要な結果がない場合もマージは保留されます。
 
