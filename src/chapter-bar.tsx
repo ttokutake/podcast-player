@@ -22,7 +22,7 @@ export function ChapterBar({
         if (!controller.signal.aborted) setRemote(items);
       })
       .catch(() => {
-        /* Optional metadata must never block playback. */
+        /* 任意のメタデータを取得できなくても再生を妨げない。 */
       });
     return () => controller.abort();
   }, [source]);
@@ -62,7 +62,7 @@ export function ChapterBar({
       </label>
       <div className="chapter-marks">
         {chapters.map(({ start, title }, i) => {
-          // Divide tap targets halfway between marks; the picker also exposes close neighbours.
+          // 隣り合う目印の中間でタップ領域を分ける。間隔の狭い章は選択リストからも選べる。
           const at = (100 * start) / duration;
           const before = i ? start - chapters[i - 1].start : duration;
           const after = chapters[i + 1]

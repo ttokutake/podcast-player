@@ -14,8 +14,8 @@ export function relayRequest(body: { feed: string; url?: string }) {
   };
 }
 
-// A 200 response can still identify a missing prefix or suffix.
-// An absent or ambiguous range alone cannot prove truncation.
+// ステータスが 200 でも、範囲情報から先頭や末尾の欠損が分かる場合がある。
+// 範囲情報がない、または曖昧というだけでは欠損と断定できない。
 export function hasPartialAudioRange(range: string | null | undefined) {
   if (!range) return false;
   const match = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(range.trim());
@@ -30,7 +30,7 @@ export function hasPartialAudioRange(range: string | null | undefined) {
   );
 }
 
-// The relay sets this itself, only for a known, unencoded upstream body.
+// 配信元の本文が未エンコードでサイズが分かる場合だけ、中継側でこの値を設定する。
 export const audioBytesHeader = "x-podcast-audio-bytes";
 
 export function audioBytes(value: string | null) {

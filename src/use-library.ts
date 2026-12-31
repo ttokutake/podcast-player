@@ -112,7 +112,7 @@ export function useLibrary() {
     writeLastRefresh(now);
     try {
       const refreshed = await refreshSubscriptions(subscriptions);
-      // Another tab may change the shared library while the requests are pending.
+      // リクエストの応答待ちの間に、別のタブが共有ライブラリを変更することがある。
       const storedShows = readShows(currentShows.current);
       const requested = new Map(subscriptions.map((show) => [show.url, show]));
       const results = new Map(refreshed.shows.map((show) => [show.url, show]));

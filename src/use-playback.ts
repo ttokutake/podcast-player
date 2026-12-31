@@ -75,7 +75,7 @@ export function usePlayback(
   }
 
   function remember(time: number, exact = false) {
-    // The terminal timeupdate and pause precede ended, which saves completion.
+    // 最後の timeupdate と pause は ended より先に発生する。再生完了は ended で記録する。
     if (
       !episode ||
       loadedEpisode.current !== episode.id ||
@@ -85,7 +85,7 @@ export function usePlayback(
     setPosition(time);
     const state = current.current;
     const history = state.episodes[episode.id];
-    // Switching away after a manual mark must not restore the cleared position.
+    // 手動で再生済みにした後に別の回へ移っても、消去した再生位置を復活させない。
     if (markedWhileSelected.current) return;
     if (!exact && Math.floor(history?.position ?? 0) === Math.floor(time))
       return;
@@ -114,7 +114,7 @@ export function usePlayback(
     const download = downloadFor(
       playlist.find((entry) => entry.id === item.id),
     );
-    // Commit the new source within the click so play() can use the user gesture.
+    // play() がユーザー操作として扱われるよう、クリック処理中に新しい音声を反映する。
     flushSync(() => {
       setEpisode(item);
       setAudioSource(
@@ -287,7 +287,7 @@ export function usePlayback(
   }, []);
 
   function pause(media: HTMLAudioElement) {
-    // The terminal pause precedes ended. Keep the prepared source until handoff.
+    // 終了時の pause は ended より先に発生する。準備した音声は引き渡すまで保持する。
     if (!media.ended) setPreloading(false);
     setPlaying(false);
     if (media.readyState > 0) remember(media.currentTime, true);
@@ -295,14 +295,14 @@ export function usePlayback(
 
   function endPlayback() {
     if (!episode || loadedEpisode.current !== episode.id) return;
-    // Do not save the outgoing track’s final time while loading the next one.
+    // 次の回の読み込み中に、前の回の終了位置を保存しない。
     loadedEpisode.current = null;
     const index = stopAtEnd ? null : nextPlaylistIndex.current;
     const next = index === null ? undefined : playlist[index];
     nextPlaylistIndex.current = index !== null && next ? index + 1 : null;
     if (next) {
       loadEpisode(next);
-      // Request playback before synchronous writes. Never wait for play() to settle.
+      // 同期書き込みの前に再生を要求し、play() の成功や失敗が確定するのを待たない。
       void playAudio();
     } else {
       closePlayer();

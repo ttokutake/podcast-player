@@ -23,7 +23,7 @@ type Environment = {
   RELAY_RATE_LIMIT: Environment["AUDIO_RATE_LIMIT"];
 };
 
-// HTMLRewriter is provided by the Workers runtime.
+// HTMLRewriter は Workers の実行環境が提供する。
 declare class HTMLRewriter {
   on(
     selector: string,
@@ -81,8 +81,8 @@ function limitedBody(body: ReadableStream<Uint8Array>, limit: number) {
   });
 }
 
-// Provided by Workers. The runtime enforces the byte count and sets
-// Content-Length without pulling each known-size audio chunk through JS.
+// Workers が提供する。音声のサイズが既知なら、各チャンクを JS に通さずに
+// 実行環境がバイト数を検証し、Content-Length を設定する。
 declare class FixedLengthStream {
   constructor(length: number);
   readable: ReadableStream<Uint8Array>;
@@ -92,7 +92,7 @@ declare class FixedLengthStream {
 function audioBody(body: ReadableStream<Uint8Array>, expected?: number) {
   if (!expected) return limitedBody(body, audioLimit);
   const { readable, writable } = new FixedLengthStream(expected);
-  // pipeTo propagates source failures to the reader and cancels on disconnect.
+  // pipeTo は転送元のエラーを読み取り側に伝え、切断時には転送をキャンセルする。
   void body.pipeTo(writable).catch(() => {});
   return readable;
 }
@@ -131,7 +131,7 @@ async function feedContainsAudio(
         try {
           matched = destination(source, ownHost, url).href === audio.href;
         } catch {
-          // Skip invalid enclosures.
+          // 不正な enclosure は読み飛ばす。
         }
       },
     })

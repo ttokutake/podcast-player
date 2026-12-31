@@ -38,7 +38,7 @@ export function useMediaSession({
         session.setActionHandler(action, handler);
         registered.push(action);
       } catch {
-        // Some browsers expose only a subset of media actions.
+        // ブラウザによっては一部のメディア操作しか利用できない。
       }
     }
     return () => {

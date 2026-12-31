@@ -35,7 +35,7 @@ export function feedListsAudio(
     try {
       matched = relayDestination(source, ownHost, feed).href === audio.href;
     } catch {
-      // Ignore enclosures whose URLs fail validation.
+      // URL の検証に失敗した enclosure は無視する。
     }
   });
   parser.on("closetag", () => path.pop());

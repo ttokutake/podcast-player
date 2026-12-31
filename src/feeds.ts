@@ -19,7 +19,7 @@ async function fetchFeed(url: string) {
     const response = await fetch(url, options);
     return { response, baseUrl: response.url || url };
   } catch {
-    // Retry through the same-origin relay when the browser cannot fetch the feed.
+    // ブラウザからフィードを直接取得できないときは、同一オリジンの中継経由で再試行する。
   }
   const response = await fetch(feedRelayRoute, {
     ...options,
@@ -88,7 +88,7 @@ export async function loadShow(
         });
       }
     } catch {
-      // Leave invalid enclosure URLs out of the episode list.
+      // enclosure の URL が不正な回はエピソード一覧に含めない。
     }
   }
   if (episodes.size === 0)
@@ -106,7 +106,7 @@ export async function loadShow(
     try {
       artworkUrl = webUrl(artwork, baseUrl);
     } catch {
-      // A malformed cover URL does not prevent subscribing to the feed.
+      // カバー画像の URL が不正でもフィードは登録できる。
     }
   }
 

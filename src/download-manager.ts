@@ -66,7 +66,7 @@ async function fetchAudio(episode: PlaylistEpisode, signal: AbortSignal) {
 
 async function verifiedBlob(response?: Response) {
   if (!response || !completeAudio(response)) return;
-  // CORS may hide Content-Encoding even when Content-Length is exposed.
+  // CORS では Content-Length が公開されていても Content-Encoding が見えない場合がある。
   const expected =
     response.type === "cors"
       ? undefined
@@ -102,7 +102,7 @@ async function getAudio(
     const blob = await verifiedBlob(source);
     if (!blob) throw new Error("Incomplete audio download.");
     downloadSignal.throwIfAborted();
-    // Store the decoded representation atomically, without stale wire headers.
+    // 転送時の古いヘッダーを除き、デコード後のデータを一括で保存する。
     const range = source.headers.get("content-range");
     await cache.put(
       key,
@@ -167,7 +167,7 @@ export function createDownloadManager(
           if (!desired.has(id)) retention.forget(id);
         }
       } catch {
-        // Cache access can be unavailable. Retry when the playlist changes.
+        // キャッシュにアクセスできない場合は、プレイリストの変更時に再試行する。
       }
       scheduleSweep();
     });
@@ -187,7 +187,7 @@ export function createDownloadManager(
       const retain = job.completed && job.ready && hasShow(id);
       if (retain) retention.retain(id);
       else retention.forget(id);
-      // Wait for an unfinished cache write before discarding its file.
+      // キャッシュへの書き込みが終わるのを待ってからファイルを破棄する。
       const removal = job.finished.then(async () => {
         try {
           const cache = await caches.open(cacheName);
@@ -196,7 +196,7 @@ export function createDownloadManager(
             retention.forget(id);
           }
         } catch {
-          // The next startup sweep can retry the deletion.
+          // 次回起動時の整理で削除を再試行できる。
         } finally {
           if (removals.get(id) === removal) removals.delete(id);
           onChange(id, undefined);

@@ -4,7 +4,7 @@ test("rejects mixed builds and retires only older screen caches after a valid in
   page,
   context,
 }) => {
-  // Establish this origin without running the application.
+  // アプリを実行せずにこのオリジンを開く。
   await page.goto("/sw.js");
   const old = "podcast-player:shell:old";
   const other = "other-app:v1";

@@ -42,7 +42,7 @@ export default defineConfig({
       exclude: ["**/*.test.ts"],
       reporter: ["text", "html"],
       thresholds: {
-        // Playwright covers the browser UI and React hooks separately.
+        // ブラウザの UI と React フックは Playwright で別途検証する。
         "{server/**/*.ts,src/!(use-library|use-playback|downloads).ts}": {
           statements: 80,
           branches: 80,

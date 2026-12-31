@@ -20,7 +20,7 @@ export function readLibraryView(): LibraryView | undefined {
     if (value === "shows" || value === "latest" || value === "playlist")
       return value;
   } catch {
-    // Fall back to the default view when storage is unavailable.
+    // ストレージを利用できないときは、既定の画面を表示する。
   }
 }
 
@@ -28,7 +28,7 @@ export function writeLibraryView(view: LibraryView) {
   try {
     localStorage.setItem(viewKey, view);
   } catch {
-    // The selected view still works for the current session.
+    // このセッションでは引き続き選択した画面を使える。
   }
 }
 
@@ -45,7 +45,7 @@ export function writeLastRefresh(value: number) {
   try {
     localStorage.setItem(lastRefreshKey, String(value));
   } catch {
-    // The current session still retains the refresh time.
+    // このセッション内では更新時刻を保持する。
   }
 }
 
@@ -91,8 +91,8 @@ function isStoredShow(value: unknown): value is Show {
   );
 }
 
-// Only repair a selection at startup. A running player may still own a Blob
-// or be waiting for a download when an RSS update drops an item.
+// 選択状態の修復は起動時に限る。RSS の更新で回が消えても、動作中のプレイヤーが
+// その回の Blob を保持していたり、ダウンロードを待っていたりする場合がある。
 export function clearOrphanSelection() {
   try {
     const raw = localStorage.getItem(playbackKey);
@@ -123,7 +123,7 @@ export function clearOrphanSelection() {
     const queue = localStorage.getItem(playlistKey);
     const shows: unknown = JSON.parse(feeds ?? "[]");
     const playlist: unknown = JSON.parse(queue ?? "[]");
-    // Filtered reads cannot distinguish missing episodes from malformed data.
+    // 不正なデータを除いて読み込むと、回が存在しない場合とデータが壊れた場合を区別できない。
     if (
       !Array.isArray(shows) ||
       !shows.every(isStoredShow) ||
@@ -134,7 +134,7 @@ export function clearOrphanSelection() {
     )
       return;
 
-    // Preserve every history entry and skip a stale snapshot from another tab.
+    // 全履歴を残し、別のタブの更新で手元のデータが古くなっていたら書き込まない。
     state.episodeId = "";
     const next = JSON.stringify(state);
     if (
@@ -144,7 +144,7 @@ export function clearOrphanSelection() {
     )
       localStorage.setItem(playbackKey, next);
   } catch {
-    // Unreadable or unwritable storage must not prevent startup.
+    // ストレージを読み書きできなくても起動できるようにする。
   }
 }
 
@@ -152,7 +152,7 @@ export function readShows(fallback: Show[] = []): Show[] {
   const stored = readStoredArray(key);
   if (!stored) return fallback;
   const shows = stored.filter(isStoredShow);
-  // Keep old RSS descriptions out of new playlist snapshots.
+  // 旧形式の RSS 説明文を新たに保存するプレイリストに持ち込まない。
   for (const show of shows) {
     show.episodes = show.episodes.map((item) => {
       if (!("description" in item)) return item;
