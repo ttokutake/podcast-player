@@ -10,7 +10,7 @@ test("Wrangler uses the tested relay Worker and built site", () => {
   expect(realpathSync(assets.directory)).toBe(realpathSync("dist"));
 });
 
-// A service worker update needs two real builds at the same origin.
+// Service Worker の更新を試すには、同じオリジンで実際にビルドした 2 つの版が必要。
 test("one normal reload takes a newly discovered or waiting build, only in the requesting tab", async ({
   page,
   context,

@@ -20,7 +20,7 @@ export function managedFeeds(list = ""): ReadonlyMap<string, URL> {
   return feeds;
 }
 
-// The managed proxy resolves the address again. Use only the server's stored URL.
+// 管理プロキシが名前を再解決するため、サーバーに保存した URL だけを使う。
 export async function fetchManagedFeed(url: URL, signal: AbortSignal) {
   const proxy = new URL(
     process.env.https_proxy || process.env.HTTPS_PROXY || "",

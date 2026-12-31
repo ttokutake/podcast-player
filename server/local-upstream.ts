@@ -41,7 +41,7 @@ export async function fetchPublic(
       ({ address }) => !blockedAddresses.check(address),
     );
     if (!publicAddress) throw new Error("No public IPv4 address.");
-    // Connect to the validated address while retaining HTTPS hostname verification.
+    // HTTPS のホスト名検証を維持したまま、検証済みのアドレスに接続する。
     const upstream = await new Promise<IncomingMessage>((resolve, reject) => {
       get(
         url,

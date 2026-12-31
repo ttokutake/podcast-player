@@ -249,7 +249,7 @@ describe("public RSS relay", () => {
 
 describe("streamed audio size", () => {
   async function relay(headers: Record<string, string>) {
-    // Node has no Workers FixedLengthStream. Model its length contract.
+    // Node には Workers の FixedLengthStream がないため、バイト数の制約をテストで再現する。
     vi.stubGlobal(
       "FixedLengthStream",
       class extends TransformStream<Uint8Array, Uint8Array> {

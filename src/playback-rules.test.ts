@@ -48,7 +48,7 @@ describe("playback rules", () => {
   });
 
   it("preserves the next episode through batch removal and a later append", () => {
-    // A show can remove several episodes at once. Track IDs, not cursor offsets.
+    // 番組を削除すると複数の回が一度に消えることがあるため、再生順の位置ではなく ID で追跡する。
     const original = [...queue, { ...queue[0], id: "d" }];
     const ids = original.map(({ id }) => id);
     const appended = { ...queue[0], id: "e" };

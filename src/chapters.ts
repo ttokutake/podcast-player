@@ -128,7 +128,7 @@ export async function loadChapters(
       AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     );
     if (entries.length && cache) {
-      // Keep chapter metadata separate from downloaded audio.
+      // チャプター情報はダウンロード済み音声と分けて保存する。
       void save(cache, url, entries).catch(() => {});
     }
     return entries;

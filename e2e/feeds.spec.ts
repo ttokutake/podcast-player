@@ -392,7 +392,7 @@ test("keeps the next track and saved positions when removing an earlier episode"
   const stop = player.getByRole("button", { name: "エピソード終了時停止" });
   const audio = player.locator("audio");
 
-  // Save a position on 4, then leave it before its stop request can fire.
+  // 第4話の再生位置を保存し、終了時停止が働く前に別の回へ移る。
   await list.getByRole("button", { name: /^連続再生 4/ }).click();
   await player.getByRole("button", { name: "一時停止", exact: true }).click();
   await player.getByRole("heading").getByRole("button").click();
@@ -408,7 +408,7 @@ test("keeps the next track and saved positions when removing an earlier episode"
   );
   await page.getByRole("button", { name: "削除", exact: true }).click();
 
-  // Removing 1 must not skip 3. Stop on 3 and leave 4 untouched.
+  // 第1話を削除しても第3話を飛ばさず、第3話で停止して第4話はそのまま残す。
   for (const track of [2, 3]) {
     await expect(player.getByRole("heading")).toHaveText(`連続再生 ${track}`);
     await expect(audio).toHaveJSProperty("paused", false);
@@ -1482,7 +1482,7 @@ test.describe("playlist artwork", () => {
         await expect(items).toHaveText(labels);
         await expect(popover.locator("svg")).toHaveCount(0);
         await expect(popover).toBeInViewport({ ratio: 1 });
-        // The longest label should fill the button's content box.
+        // 最長のラベルがボタンのコンテンツ領域の幅いっぱいに収まることを確認する。
         const gaps = await items.evaluateAll((buttons) =>
           buttons.map((button) => {
             const text = document.createRange();

@@ -132,7 +132,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
     await expect(
       player.getByRole("button", { name: "再生", exact: true }),
     ).toBeVisible();
-    // Home emits no input event if the range is already rounded to zero.
+    // スライダーの値がすでに丸められて 0 になっていると、Home キーを押しても input イベントが発生しない。
     await expect(slider).not.toHaveValue("0");
     await slider.press("Home");
     await expectSeekPosition(0);
@@ -156,7 +156,7 @@ test("plays audio and restores each episode's position", async ({ page }) => {
     .click();
   await expect(slider).toBeEnabled();
   await expect(stop).toHaveAttribute("aria-pressed", "false");
-  // Metadata can enable the slider before Chromium decodes the new audio.
+  // Chromium が新しい音声をデコードする前に、メタデータの読み込みでスライダーが有効になることがある。
   await player.getByRole("button", { name: "再生", exact: true }).click();
   await expect.poll(readAudioPosition).toBeGreaterThan(0.2);
   await pauseAndResetPosition();
@@ -285,7 +285,7 @@ test("plays a saved episode from a blob when the open app goes offline", async (
     page.getByRole("img", { name: "ダウンロード済み", exact: true }),
   ).toBeVisible();
 
-  // Remove fixture responses before disconnecting so they cannot satisfy requests.
+  // 切断後のリクエストにテスト用の応答を返さないよう、切断前にモックを解除する。
   await page.unrouteAll({ behavior: "wait" });
   await context.setOffline(true);
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
@@ -344,7 +344,7 @@ test("retains completed audio for cellular reuse but deletes manually removed au
     await expect(page.locator("audio")).toHaveJSProperty("paused", true);
     await expect.poll(savedCount).toBe(2);
 
-    // The application can still load, but the audio origin is now unavailable.
+    // アプリは引き続き読み込めるが、音声の配信元には接続できない。
     await page.unroute("**/test-audio.wav");
     await page.route("**/test-audio.wav", (route) => route.abort());
     await page.reload();
@@ -789,7 +789,7 @@ test("resumes a previously completed episode after pause and reload without clea
     await expect.poll(history).toEqual({ played: true, position: stopped });
     await page.reload();
     await expect(play).toBeEnabled();
-    // Chromium can truncate a restored seek by one microsecond (2.088681 → 2.088680).
+    // Chromium ではシーク位置の復元時に 1 マイクロ秒切り捨てられることがある（2.088681 → 2.088680）。
     await expect.poll(history).toMatchObject({ played: true });
     const restored = (await history()).position;
     expect([stopped, Math.trunc(stopped * 1e6) / 1e6]).toContain(restored);

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 const prefixBytes = 64 * 1024;
 
-// Only read the prefix of the already verified Blob. Keep the rest as a slice.
+// 検証済みの Blob は先頭だけを読み込み、残りは slice で切り出して保持する。
 export function useNextAudio(id?: string, blob?: Blob) {
   const prepared = useRef<{ id: string; blob: Blob; url: string } | null>(null);
 
@@ -30,7 +30,7 @@ export function useNextAudio(id?: string, blob?: Blob) {
     const next = prepared.current;
     if (next?.id !== episodeId || next.blob !== source)
       return URL.createObjectURL(source);
-    // The player now owns this URL and revokes it when the source changes.
+    // 以降はプレイヤーがこの URL を管理し、音声の切り替え時に解放する。
     prepared.current = null;
     return next.url;
   };

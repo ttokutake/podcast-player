@@ -79,7 +79,7 @@ export function App() {
     );
   }
 
-  // Resolve cellular additions in order against the latest playlist.
+  // モバイル回線での追加要求は、最新のプレイリストと照らし合わせて順番に処理する。
   const [checks, setChecks] = useState<string[]>([]);
   const checking = checks[0];
   const finishCheck = useEffectEvent((id: string, available: boolean) => {
@@ -117,7 +117,7 @@ export function App() {
     const status = downloads.get(item.id)?.status;
     if (!queued || !status) return;
     const selected = player.episode?.id === item.id;
-    // The pause event may still be queued when the menu is activated.
+    // メニューを操作した時点では、pause イベントがまだ処理待ちの場合がある。
     if (selected && player.audio.current?.paused === false)
       return notify("先に再生を一時停止してください。");
     if (isCellularConnection()) return notify("WiFiに接続してください");

@@ -16,7 +16,7 @@ function mount() {
   }
 }
 
-// Wait only while starting a manually reloaded tab, before mounting any player.
+// 手動で再読み込みしたタブの起動時だけ、プレイヤーをマウントする前に更新を待つ。
 async function switchBuild(
   registered: Promise<ServiceWorkerRegistration>,
   signal: AbortSignal,
@@ -53,14 +53,14 @@ async function reloadUpdatedBuild() {
   window.addEventListener("online", () => {
     registered.then((registration) => registration.update()).catch(() => {});
   });
-  // Registration failure must not prevent ordinary online use.
+  // 登録に失敗しても通常のオンライン利用を妨げない。
   registered.catch(() => {});
 
   const [navigation] = performance.getEntriesByType(
     "navigation",
   ) as PerformanceNavigationTiming[];
   const guard = "podcast-player:shell-reload";
-  // The one internal reload is itself reported as a reload by the browser.
+  // ブラウザは内部で一度だけ行う再読み込みもリロードとして報告する。
   if (sessionStorage.getItem(guard)) {
     sessionStorage.removeItem(guard);
   } else if (

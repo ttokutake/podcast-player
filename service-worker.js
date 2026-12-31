@@ -1,14 +1,14 @@
-// Vite embeds the version and integrity of each file in this script.
+// Vite がバージョンと各ファイルの整合性検証用ハッシュをこのスクリプトに埋め込む。
 const prefix = "podcast-player:shell:";
 const { version, files } = self.shell;
 const cacheName = prefix + version;
 
 async function install() {
-  // A failed addAll leaves this version's cache behind. On the next
-  // install, bypass any mismatched response still fresh in the HTTP cache.
+  // addAll が失敗すると、この版のキャッシュが残る。次のインストールでは、
+  // 整合性が取れない応答が HTTP キャッシュに残っていても、期限にかかわらず再取得する。
   const retry = await caches.has(cacheName);
   const cache = await caches.open(cacheName);
-  // One atomic batch. Also reject a successful response from a different build.
+  // 別のビルドの応答は取得に成功しても拒否し、全ファイルがそろった場合だけ一括で保存する。
   const requests = Object.entries(files).map(
     ([path, integrity]) =>
       new Request(path, {
@@ -24,9 +24,9 @@ self.addEventListener("install", (event) => {
   event.waitUntil(install());
 });
 
-// Only an explicit reload requests activation. Other tabs keep their document.
+// 明示的な再読み込み時だけ有効化を要求する。他のタブは表示中の文書を維持する。
 async function activateOnReload() {
-  // An installed build may have been waiting for a long time.
+  // インストール済みの版が長時間待機していた可能性がある。
   const cache = await caches.open(cacheName);
   const saved = new Set((await cache.keys()).map((request) => request.url));
   if (

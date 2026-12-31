@@ -16,7 +16,7 @@ export function createAudioRetention() {
           : [],
       );
     } catch {
-      // Keep the last readable values when storage is unavailable.
+      // ストレージを利用できないときは、最後に読み取れた値を保持する。
     }
     const deadlines = new Map(saved);
     for (const [id, expiry] of pending) {
@@ -38,7 +38,7 @@ export function createAudioRetention() {
       saved = deadlines;
       pending.clear();
     } catch {
-      // Retain changes for this page and retry when another deadline changes.
+      // 変更をこのページ内に保持し、別の保存期限が変わったときに保存を再試行する。
     }
   }
 

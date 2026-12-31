@@ -79,7 +79,7 @@ export function removeShowData(
   showUrl: string,
   data: { shows: Show[]; playlist: PlaylistEpisode[]; playback: PlaybackState },
 ) {
-  // IDs keep their feed URL even when the episode is no longer in RSS.
+  // エピソードが RSS から消えた後も、ID にはフィードの URL が残る。
   const belongsToShow = (id: string) => episodeBelongsToShow(id, showUrl);
   const { shows, playlist, playback } = data;
   return {
