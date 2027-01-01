@@ -1,4 +1,4 @@
-export type EpisodePlayback = { position: number; played: boolean };
+type EpisodePlayback = { position: number; played: boolean };
 
 export type PlaybackState = {
   episodeId: string;
