@@ -95,9 +95,7 @@ export function LibraryViews({
           ))}
           {shows.length === 0 && (
             <p>
-              {refreshing
-                ? "エピソードを取得中…"
-                : "RSSフィードのURLを入力して番組を追加してください。"}
+              {refreshing ? "エピソードを取得中…" : "登録番組はありません。"}
             </p>
           )}
         </section>
@@ -121,7 +119,7 @@ export function LibraryViews({
                 ? "エピソードを取得中…"
                 : shows.length
                   ? "未再生の新着エピソードはありません。"
-                  : "番組を追加すると新着エピソードが表示されます。"}
+                  : "番組を追加すると表示されます。"}
             </p>
           )}
         </section>
@@ -143,7 +141,7 @@ export function LibraryViews({
               })}
             </ol>
           ) : (
-            <p>番組や新着からエピソードを追加できます。</p>
+            <p>番組や新着から追加できます。</p>
           )}
         </section>
       )}
