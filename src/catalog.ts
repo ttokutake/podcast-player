@@ -94,6 +94,19 @@ export function removeShowData(
   };
 }
 
+export function playlistEntry(item: Episode): PlaylistEpisode {
+  const { id, title, audioUrl, publishedAt, episodeNumber, chapters } = item;
+  return {
+    id,
+    title,
+    audioUrl,
+    publishedAt,
+    episodeNumber,
+    chapters,
+    downloadReleased: false,
+  };
+}
+
 export function movePlaylistEpisode(
   playlist: PlaylistEpisode[],
   id: string,

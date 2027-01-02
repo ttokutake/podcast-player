@@ -272,7 +272,7 @@ export function Player({
         <p className="playback-status" role="status">
           {!selectedItem
             ? "プレイリストに追加すると、音声をダウンロードできます。"
-            : selectedItem.downloadReleased
+            : selectedItem.downloadReleased !== false
               ? "もう一度聴くには、プレイリストから削除して追加し直してください。"
               : selectedDownload?.status === "failed"
                 ? downloadLabels.failed

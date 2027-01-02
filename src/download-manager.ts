@@ -150,7 +150,7 @@ export function createDownloadManager(
     );
   }
 
-  function prune(includeOrphans = false) {
+  function prune(initialPlaylist?: PlaylistEpisode[]) {
     sweep = sweep.then(async () => {
       try {
         const cache = await caches.open(cacheName);
@@ -159,8 +159,13 @@ export function createDownloadManager(
           if (id === null || desired.has(id)) continue;
           const expiry = retention.read().get(id);
           if (
+            expiry === undefined &&
+            initialPlaylist?.some((item) => item.id === id)
+          )
+            continue;
+          if (
             hasShow(id) &&
-            (expiry === undefined ? !includeOrphans : expiry > Date.now())
+            (expiry === undefined ? !initialPlaylist : expiry > Date.now())
           )
             continue;
           await cache.delete(key);
@@ -175,7 +180,9 @@ export function createDownloadManager(
   }
 
   async function sync(playlist: PlaylistEpisode[], shows?: Show[]) {
-    const pending = playlist.filter((episode) => !episode.downloadReleased);
+    const pending = playlist.filter(
+      (episode) => episode.downloadReleased === false,
+    );
     desired = new Set(pending.map(({ id }) => id));
     registeredShows = shows;
     const changes: Promise<void>[] = [];
@@ -205,7 +212,7 @@ export function createDownloadManager(
       removals.set(id, removal);
       changes.push(removal);
     }
-    const ready = prune(initialSweep);
+    const ready = prune(initialSweep ? playlist : undefined);
     initialSweep = false;
 
     for (const episode of pending) {

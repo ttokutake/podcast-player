@@ -51,7 +51,7 @@ export function usePlayback(
   );
 
   function downloadFor(item: PlaylistEpisode | undefined) {
-    if (item && !item.downloadReleased) return downloads.get(item.id);
+    if (item?.downloadReleased === false) return downloads.get(item.id);
   }
 
   useEffect(() => {
