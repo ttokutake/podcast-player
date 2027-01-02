@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "build": "vite build",
     "lint": "biome ci .",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p tsconfig.worker.json",
     "check:files": "unused-check --files",
     "check": "pnpm lint && pnpm typecheck && pnpm check:files",
     "test": "vitest run src server",

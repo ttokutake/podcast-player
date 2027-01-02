@@ -1,6 +1,7 @@
 import { hash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
+import { transformWithOxc } from "vite";
 import { defineConfig } from "vitest/config";
 import { localRelay } from "./server/local-relay.ts";
 
@@ -12,7 +13,7 @@ export default defineConfig({
       name: "offline-shell",
       apply: "build",
       enforce: "post",
-      generateBundle(_, bundle) {
+      async generateBundle(_, bundle) {
         const files: Record<string, string> = {};
         for (const key of Object.keys(bundle).sort()) {
           const file = bundle[key];
@@ -23,9 +24,11 @@ export default defineConfig({
           files[path] = `sha256-${hash("sha256", bytes, "base64")}`;
         }
         if (!files["/"]) throw new Error("Missing offline entry");
-        const worker = readFileSync(
-          new URL("./service-worker.js", import.meta.url),
-          "utf8",
+        const url = new URL("./service-worker.ts", import.meta.url);
+        const { code: worker } = await transformWithOxc(
+          readFileSync(url, "utf8"),
+          url.pathname,
+          { sourcemap: false },
         );
         const version = hash("sha256", worker + JSON.stringify(files));
         this.emitFile({
