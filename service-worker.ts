@@ -1,3 +1,7 @@
+declare const self: ServiceWorkerGlobalScope & {
+  shell: { version: string; files: Record<string, string> };
+};
+
 // Vite がバージョンと各ファイルの整合性検証用ハッシュをこのスクリプトに埋め込む。
 const prefix = "podcast-player:shell:";
 const { version, files } = self.shell;
@@ -31,7 +35,7 @@ async function activateOnReload() {
   const saved = new Set((await cache.keys()).map((request) => request.url));
   if (
     Object.keys(files).every((path) =>
-      saved.has(new URL(path, self.location).href),
+      saved.has(new URL(path, self.location.href).href),
     )
   ) {
     await self.skipWaiting();
@@ -39,7 +43,12 @@ async function activateOnReload() {
 }
 
 self.addEventListener("message", (event) => {
-  if (event.data === "activate-on-reload" && event.source?.type === "window") {
+  if (
+    event.data === "activate-on-reload" &&
+    event.source &&
+    "type" in event.source &&
+    event.source.type === "window"
+  ) {
     event.waitUntil(activateOnReload());
   }
 });
