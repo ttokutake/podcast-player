@@ -10,6 +10,7 @@ const one: PlaylistEpisode = {
   audioUrl: "https://audio.example.test/one.mp3",
   title: "One",
   publishedAt: 1,
+  downloadReleased: false,
 };
 const two: PlaylistEpisode = {
   ...one,
@@ -320,6 +321,17 @@ describe("audio download and cache integration", () => {
     await downloading;
     expect(statuses.get(one.id)?.status).toBe("failed");
     expect(stored.size).toBe(0);
+  });
+
+  it("取得指定がない回は自動取得せず、保存済み音声も起動時に消さない", async () => {
+    stored.set(key(one.id), audioResponse());
+    await manager()([
+      { ...one, downloadReleased: undefined },
+      { ...two, downloadReleased: true },
+    ]);
+    expect(stored.has(key(one.id))).toBe(true);
+    expect(statuses.size).toBe(0);
+    expect(fetchAudio).not.toHaveBeenCalled();
   });
 
   it("prunes orphaned files and keeps entries still on the playlist", async () => {

@@ -149,18 +149,7 @@ export function clearOrphanSelection() {
 }
 
 export function readShows(fallback: Show[] = []): Show[] {
-  const stored = readStoredArray(key);
-  if (!stored) return fallback;
-  const shows = stored.filter(isStoredShow);
-  // 旧形式の RSS 説明文を新たに保存するプレイリストに持ち込まない。
-  for (const show of shows) {
-    show.episodes = show.episodes.map((item) => {
-      if (!("description" in item)) return item;
-      const { description: _legacy, ...episode } = item;
-      return episode;
-    });
-  }
-  return shows;
+  return readStoredArray(key)?.filter(isStoredShow) ?? fallback;
 }
 
 export function writeShows(shows: Show[]) {
@@ -173,12 +162,7 @@ export function writeShows(shows: Show[]) {
 }
 
 export function readPlaylist(): PlaylistEpisode[] {
-  return (readStoredArray(playlistKey) ?? [])
-    .filter(isStoredEpisode)
-    .map((item) => ({
-      ...item,
-      downloadReleased: item.downloadReleased ?? true,
-    }));
+  return readStoredArray(playlistKey)?.filter(isStoredEpisode) ?? [];
 }
 
 export function writePlaylist(playlist: PlaylistEpisode[]) {

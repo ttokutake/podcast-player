@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { episodeId, removeShowData, type Show } from "./catalog";
+import { episodeId, playlistEntry, removeShowData, type Show } from "./catalog";
 import {
   clearOrphanSelection,
   persistLibraryRemoval,
@@ -69,27 +69,32 @@ describe("local library persistence", () => {
     expect(readShows()).toEqual([show]);
   });
 
-  it("reads older subscriptions without copying descriptions or changing history", () => {
+  it("プレイリストには再生に使う項目だけを追加し、購読と履歴を書き換えない", () => {
     seed();
-    const key = "podcast-player:shows:v1";
-    const stored = JSON.stringify([
-      { ...show, episodes: [{ ...item, description: "旧版の説明" }] },
-    ]);
-    values.set(key, stored);
-    expect(readLibrary()).toEqual(previous);
-    expect(values.get(key)).toBe(stored);
+    const episode = {
+      ...item,
+      episodeNumber: 2,
+      chapters: [{ start: 0, title: "冒頭" }],
+    };
+    const stored = [
+      {
+        ...show,
+        episodes: [{ ...episode, downloadReleased: true, extra: "不要な情報" }],
+      },
+    ];
+    writeShows(stored);
+    write.mockClear();
+    expect(playlistEntry(readShows()[0].episodes[0])).toEqual(episode);
+    expect(readPlayback()).toEqual(previous.playback);
+    expect(write).not.toHaveBeenCalled();
   });
 
-  it("reads legacy playlist entries without scheduling their downloads again", () => {
-    const legacy = {
-      id: item.id,
-      title: item.title,
-      audioUrl: item.audioUrl,
-      publishedAt: item.publishedAt,
-    };
-    writePlaylist([legacy, { ...item, audioUrl: "broken audio URL" }]);
-    expect(readPlaylist()).toEqual([{ ...legacy, downloadReleased: true }]);
+  it("取得指定のない項目はそのまま読み、音声URLが不正な項目は除く", () => {
+    const { downloadReleased: _, ...entry } = item;
+    writePlaylist([entry, { ...item, audioUrl: "broken audio URL" }]);
+    expect(readPlaylist()).toStrictEqual([entry]);
   });
+
   it("persists the last refresh time and treats invalid values as never refreshed", () => {
     expect(readLastRefresh()).toBe(0);
     const refreshedAt = Date.UTC(2026, 0, 20, 12);

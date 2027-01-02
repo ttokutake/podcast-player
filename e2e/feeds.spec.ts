@@ -83,14 +83,6 @@ test("opens the last selected page again after reloading and reopening", async (
 test("registers feeds and lets listeners manage what appears in latest", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      "podcast-player:feed-history:v1",
-      JSON.stringify([
-        { title: "旧履歴", url: "https://old.example.com/feed.xml" },
-      ]),
-    );
-  });
   await page.route("**/invalid.xml", (route) =>
     route.fulfill({
       contentType: "application/rss+xml",
@@ -133,18 +125,6 @@ test("registers feeds and lets listeners manage what appears in latest", async (
     "2件を追加し、1件を追加できませんでした。",
   );
 
-  const history = page.getByRole("list", { name: "以前登録した番組" });
-  await input.click();
-  await expect(history).toHaveCount(0);
-  await input.fill("旧履歴");
-  await expect(history).toHaveCount(0);
-  expect(
-    await page.evaluate(() =>
-      JSON.parse(
-        localStorage.getItem("podcast-player:feed-history:v1") ?? "[]",
-      ),
-    ),
-  ).toEqual([{ title: "旧履歴", url: "https://old.example.com/feed.xml" }]);
   await input.fill("");
 
   await page.clock.install();

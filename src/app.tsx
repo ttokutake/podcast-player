@@ -3,6 +3,7 @@ import {
   type Episode,
   findEpisode,
   movePlaylistEpisode,
+  playlistEntry,
   type Show,
 } from "./catalog";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -66,7 +67,7 @@ export function App() {
 
   function addEpisode(item: Episode) {
     if (playlist.some(({ id }) => id === item.id)) return;
-    const next = [...playlist, { ...item, downloadReleased: false }];
+    const next = [...playlist, playlistEntry(item)];
     const saved = library.savePlaylist(next);
     if (saved) {
       player.playlistChanged(next);
@@ -170,7 +171,7 @@ export function App() {
         view={view}
         added={Boolean(queued)}
         download={
-          queued && !queued.downloadReleased
+          queued?.downloadReleased === false
             ? (downloads.get(item.id)?.status ?? "downloading")
             : undefined
         }
