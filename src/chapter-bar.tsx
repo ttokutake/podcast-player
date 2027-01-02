@@ -36,7 +36,7 @@ export function ChapterBar({
     -1,
   );
   return (
-    <div className="chapters">
+    <div>
       <label className="chapter-picker">
         <span className="chapter-title">
           {current < 0 ? "チャプター" : chapters[current].title}
