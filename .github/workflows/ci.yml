@@ -44,7 +44,7 @@ jobs:
       - name: Check for unused files
         run: pnpm check:files
       - name: Test deployment checks
-        run: node --test infra/check-main.test.mjs
+        run: node --test infra/check-main.test.ts
       - name: Unit and integration tests with coverage
         run: pnpm test:coverage
   e2e:
@@ -134,7 +134,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout: /infra/check-main.mjs
+          sparse-checkout: /infra/check-main.ts
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -143,7 +143,7 @@ jobs:
       - name: Require the CodeQL push run for this commit
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node infra/check-main.mjs codeql
+        run: node infra/check-main.ts codeql
       - name: Prepare Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --min-release-age=3 --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -153,7 +153,7 @@ jobs:
       - name: Reject reruns, overlapping Workers Builds and superseded commits
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node infra/check-main.mjs publish
+        run: node infra/check-main.ts publish
       - name: Deploy the verified site and relay Worker
         working-directory: site
         env:

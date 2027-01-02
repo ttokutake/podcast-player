@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { checkDeploy } from "./check-main.mjs";
+import { checkDeploy } from "./check-main.ts";
 
 const sha = "a".repeat(40);
 const env = {
@@ -29,7 +29,9 @@ const run = {
   status: "completed",
   conclusion: "success",
 };
-const list = (...runs) => ({ total_count: runs.length, workflow_runs: runs });
+const list = (
+  ...runs: (Omit<typeof run, "conclusion"> & { conclusion: string | null })[]
+) => ({ total_count: runs.length, workflow_runs: runs });
 
 test("保護された main の初回 push と同じワークフローだけを許可する", async () => {
   for (const field of Object.keys(env)) {
@@ -53,7 +55,7 @@ test("対象の出現と完了を待つ。別の解析は成功に数えない",
     list({ ...run, status: "in_progress", conclusion: null }),
     list(run),
   ];
-  const delays = [];
+  const delays: number[] = [];
   await checkDeploy("codeql", {
     env,
     api(path) {
@@ -61,9 +63,13 @@ test("対象の出現と完了を待つ。別の解析は成功に数えない",
         path,
         `repos/example/player/actions/runs?branch=main&event=dynamic&head_sha=${sha}`,
       );
-      return queue.shift();
+      const next = queue.shift();
+      assert.ok(next);
+      return next;
     },
-    sleep: (ms) => delays.push(ms),
+    sleep: (ms) => {
+      delays.push(ms);
+    },
   });
   assert.deepEqual(delays, [10000, 10000]);
 });
@@ -100,7 +106,11 @@ test("重複・不完全な一覧・異なる実行・失敗は配信不可", as
     ].map((fields) => list({ ...run, ...fields })),
   ]) {
     await assert.rejects(
-      checkDeploy("codeql", { env, api: () => response, sleep: assert.fail }),
+      checkDeploy("codeql", {
+        env,
+        api: () => response,
+        sleep: () => assert.fail(),
+      }),
       /CodeQL/,
     );
   }
@@ -114,8 +124,8 @@ test("配信物が揃い、Workers Builds と重複せず、最新の main の�
     site,
     env: { ...env, GITHUB_SHA: hash, GITHUB_WORKFLOW_SHA: hash },
   };
-  const paths = [];
-  function api(path) {
+  const paths: string[] = [];
+  function api(path: string) {
     paths.push(path);
     return path.endsWith("/main") ? { sha: hash } : { total_count: 0 };
   }
