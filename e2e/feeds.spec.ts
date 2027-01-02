@@ -1393,7 +1393,8 @@ test("reorders the playlist with the drag handle and persists the order", async 
     .getByRole("button", { name: /^並べ替え 1/ })
     .boundingBox();
   const target = await rows.last().boundingBox();
-  if (!source || !firstEpisode || !target)
+  const nav = await page.getByRole("navigation").boundingBox();
+  if (!source || !firstEpisode || !target || !nav)
     throw new Error("Playlist reorder controls must be visible.");
   expect(source.x + source.width).toBeLessThanOrEqual(firstEpisode.x);
   await page.mouse.move(
@@ -1406,6 +1407,13 @@ test("reorders the playlist with the drag handle and persists the order", async 
   });
   await expect(rows.nth(1)).toHaveAttribute("data-drop-edge", "after");
   await page.mouse.move(target.x + 20, target.y + (target.height * 3) / 4);
+  await expect(rows.last()).toHaveAttribute("data-drop-edge", "after");
+  const below = target.y + target.height + 150;
+  await page.mouse.move(target.x - 5, below);
+  await expect(list.locator("[data-drop-edge]")).toHaveCount(0);
+  await page.mouse.move(target.x + 20, nav.y + nav.height / 2);
+  await expect(list.locator("[data-drop-edge]")).toHaveCount(0);
+  await page.mouse.move(target.x + 20, below);
   await expect(rows.last()).toHaveAttribute("data-drop-edge", "after");
   await expect(list.locator("[data-drop-edge]")).toHaveCount(1);
   await page.mouse.up();
