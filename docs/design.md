@@ -65,7 +65,7 @@ Service Workerの切り替えは同じオリジンの他タブにも及びます
 
 単体・結合テストは対象モジュールと同じ `src/` または `server/` に置き、ビルドされたアプリをブラウザで操作するE2Eは `e2e/` に置きます。CIでは単体・結合をまとめてカバレッジを計測し、ChromiumのE2Eは別ジョブで並行実行します。`verify` は両ジョブの成功を必須にします。E2Eが失敗した場合はHTMLレポート、トレース、スクリーンショットを保存し、失敗箇所をGitHubのチェックにも表示します。
 
-GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージします。PR では配信せず、公開プレビュー URL は `preview_urls: false` で無効にします。
+GitHub Actionsの `verify` は、整形・lint、型チェック、単体・結合テストとカバレッジ判定、配信条件のテスト、本番ビルド、ChromiumのE2Eを実行します。変更はPR経由で `main` にマージします。PR では配信せず、公開プレビュー URL は `preview_urls: false` で無効にします。
 
 CodeQL（Default setup）はPR、`main` へのpush、週1回の定期実行でJavaScript・TypeScriptとGitHub Actionsのワークフローを解析します。解析結果はGitHubの「Security and quality」のCode scanningに送ります。
 
@@ -78,6 +78,8 @@ PRの `verify` ではDependency Reviewも実行します。依存関係の差分
 ### 本番配信と復旧
 
 [CI](../.github/workflows/ci.yml) の `publish` は保護された `main` への push の初回実行だけが対象です。`verify` と同じ SHA の CodeQL 成功を確認し、E2E 済みの `dist/`、ドライランで生成した中継 Worker、`wrangler.jsonc` を同じ実行から受け取ります。配信を直列化し、直前に重複ビルドと `main` の更新がないことを確認して、再ビルドせず Wrangler で配信します。
+
+配信条件の検査スクリプトだけを対象 SHA から取得し、配信物は別の `site/` に展開します。配信用の認証情報は最後の Wrangler 実行時だけ渡します。CI の「Test deployment checks」と同じコマンドで、実際の API を呼ばずに待機・中止の条件を確認できます。
 
 GitHub の Repository Variables に `CLOUDFLARE_ACCOUNT_ID` を設定します。`main` 限定の GitHub Environment `cloudflare-production` にシークレット `CLOUDFLARE_DEPLOY_TOKEN` を設定します。[アカウントトークン](https://developers.cloudflare.com/workers/authorization/) は Individual Workers の `podcast-player` だけに Editor を付与します。
 
