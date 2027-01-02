@@ -58,16 +58,25 @@ export function EpisodeRow(props: Props) {
 
   function updateDropMarker(event: PointerEvent<HTMLButtonElement>) {
     const source = event.currentTarget.closest("li");
-    const hovered = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>("[data-playlist-id]");
+    const list = source?.parentElement;
+    const { clientX, clientY } = event;
+    const hit = document.elementFromPoint(clientX, clientY);
+    let hovered = hit?.closest("[data-playlist-id]");
+    // 最終行の真下にあるプレイリストの余白も末尾として扱う。
+    if (hit === list?.parentElement && list?.lastElementChild) {
+      const last = list.lastElementChild;
+      const { left, right, bottom } = last.getBoundingClientRect();
+      if (clientX >= left && clientX < right && clientY >= bottom) {
+        hovered = last;
+      }
+    }
     if (!source || !hovered || source.parentElement !== hovered.parentElement) {
       clearDropMarker();
       return;
     }
 
     const { top, height } = hovered.getBoundingClientRect();
-    const afterHovered = event.clientY >= top + height / 2;
+    const afterHovered = clientY >= top + height / 2;
     const movingDown = Boolean(
       source.compareDocumentPosition(hovered) &
         Node.DOCUMENT_POSITION_FOLLOWING,
