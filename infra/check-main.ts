@@ -3,7 +3,30 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
-function github(path) {
+type GitHubResult = {
+  sha?: string;
+  total_count?: number;
+  workflow_runs?: {
+    path: string;
+    name: string;
+    repository: { id: number };
+    head_sha: string;
+    head_branch: string;
+    event: string;
+    run_attempt: number;
+    status: string;
+    conclusion: string | null;
+  }[];
+};
+
+type Options = {
+  env?: NodeJS.ProcessEnv;
+  api?: (path: string) => GitHubResult;
+  sleep?: (ms: number) => Promise<void> | void;
+  site?: string;
+};
+
+function github(path: string): GitHubResult {
   try {
     return JSON.parse(
       execFileSync("gh", ["api", path], {
@@ -19,8 +42,13 @@ function github(path) {
 }
 
 export async function checkDeploy(
-  stage,
-  { env = process.env, api = github, sleep = wait, site = "site" } = {},
+  stage: string,
+  {
+    env = process.env,
+    api = github,
+    sleep = wait,
+    site = "site",
+  }: Options = {},
 ) {
   const { GITHUB_REPOSITORY: repo, GITHUB_SHA: sha } = env;
   if (
@@ -28,9 +56,9 @@ export async function checkDeploy(
     env.GITHUB_REF !== "refs/heads/main" ||
     env.GITHUB_REF_PROTECTED !== "true" ||
     env.GITHUB_RUN_ATTEMPT !== "1" ||
-    !/^[\w.-]+\/[\w.-]+$/.test(repo) ||
-    !/^[1-9]\d*$/.test(env.GITHUB_REPOSITORY_ID) ||
-    !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(sha) ||
+    !/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") ||
+    !/^[1-9]\d*$/.test(env.GITHUB_REPOSITORY_ID ?? "") ||
+    !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(sha ?? "") ||
     env.GITHUB_WORKFLOW_SHA !== sha ||
     env.GITHUB_WORKFLOW_REF !==
       `${repo}/.github/workflows/ci.yml@refs/heads/main`
