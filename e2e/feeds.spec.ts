@@ -987,6 +987,64 @@ test("scrolls overflowing mini-player titles at a steady pace and wraps them whe
   ).toBe(0);
 });
 
+test("shows accessible spinners while adding a feed and refreshing empty latest", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  let requests = 0;
+  let release = () => {};
+  await page.route("**/loading.xml", async (route) => {
+    requests++;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.fulfill({
+      contentType: "application/rss+xml",
+      body: feed("朝", [requests]),
+    });
+  });
+  await page.goto("/");
+  await page.locator(".feed-panel summary").click();
+  await page
+    .getByLabel("RSSフィードのURL")
+    .fill(new URL("/loading.xml", page.url()).href);
+  const submit = page.getByRole("button", { name: "登録", exact: true });
+  const status = page.getByRole("status", { name: "RSSの更新" });
+  const before = await submit.boundingBox();
+  await submit.click();
+  await expect.poll(() => requests).toBe(1);
+  await expect(status).toHaveText("番組を取得しています。");
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveAttribute("aria-busy", "true");
+  await expect(submit.locator(".refresh-indicator")).toHaveCSS(
+    "animation-name",
+    "refresh-spin",
+  );
+  expect(await submit.boundingBox()).toEqual(before);
+  release();
+  await expect(submit).toBeEnabled();
+  await expect(status).toBeEmpty();
+
+  await page.locator(".show-summary").click();
+  await chooseEpisodeAction(page, "朝 1", "再生済みにする");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "新着", exact: true }).click();
+  await expect.poll(() => requests).toBe(2);
+  await expect(status).toHaveText("エピソードを取得中…");
+  const latest = page.getByRole("region", { name: "新着エピソード" });
+  const ring = latest.locator(".refresh-indicator");
+  await expect(ring).toBeVisible();
+  await expect(ring).toHaveAttribute("aria-hidden", "true");
+  await expect(ring).toHaveCSS("animation-name", "none");
+  await expect(latest).toHaveText("");
+  release();
+  await expect(status).toBeEmpty();
+  await expect(latest.locator("li")).toContainText("朝 2");
+  await expect(page.locator(".refresh-indicator")).toHaveCount(0);
+  expect(requests).toBe(2);
+});
+
 test("shares the hourly refresh between shows and latest across reloads", async ({
   page,
 }) => {

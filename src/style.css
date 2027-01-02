@@ -248,15 +248,23 @@ details[open] .show-summary::before {
   text-wrap: balance;
 }
 .refresh-indicator {
-  position: absolute;
-  inset-inline-start: 0.5rem;
-  inset-block-start: 50%;
-  translate: 0 -50%;
+  display: inline-block;
+  vertical-align: middle;
   inline-size: 1em;
   block-size: 1em;
   border: 2px solid var(--line);
   border-top-color: currentColor;
   border-radius: 50%;
+}
+nav .refresh-indicator {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+}
+.feed-form .refresh-indicator {
+  border-color: #ffffff50;
+  border-top-color: currentColor;
 }
 @media (prefers-reduced-motion: no-preference) {
   .refresh-indicator {
