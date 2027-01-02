@@ -12,6 +12,10 @@ import type { useLibrary } from "./use-library";
 
 const showTitleOrder = new Intl.Collator("ja");
 
+export function RefreshIndicator() {
+  return <span className="refresh-indicator" aria-hidden="true" />;
+}
+
 export function LibraryViews({
   view,
   library,
@@ -95,7 +99,7 @@ export function LibraryViews({
           ))}
           {shows.length === 0 && (
             <p>
-              {refreshing ? "エピソードを取得中…" : "登録番組はありません。"}
+              {refreshing ? <RefreshIndicator /> : "登録番組はありません。"}
             </p>
           )}
         </section>
@@ -115,11 +119,13 @@ export function LibraryViews({
             </ul>
           ) : (
             <p>
-              {refreshing
-                ? "エピソードを取得中…"
-                : shows.length
-                  ? "未再生の新着エピソードはありません。"
-                  : "番組を追加すると表示されます。"}
+              {refreshing ? (
+                <RefreshIndicator />
+              ) : shows.length ? (
+                "未再生の新着エピソードはありません。"
+              ) : (
+                "番組を追加すると表示されます。"
+              )}
             </p>
           )}
         </section>
@@ -222,7 +228,6 @@ function FeedForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy) {
-          notify("番組を取得しています。");
           void addShows().then((message) => {
             if (message) notify(message);
           });
@@ -242,8 +247,14 @@ function FeedForm({
         value={feedUrl}
         onChange={(event) => setFeedUrl(event.currentTarget.value)}
       />
-      <button className="toolbar-button" type="submit" disabled={busy}>
-        {busy ? "処理中…" : "登録"}
+      <button
+        className="toolbar-button"
+        type="submit"
+        aria-label="登録"
+        aria-busy={busy}
+        disabled={busy}
+      >
+        {busy ? <RefreshIndicator /> : "登録"}
       </button>
     </form>
   );

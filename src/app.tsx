@@ -14,7 +14,7 @@ import {
   readLibraryView,
   writeLibraryView,
 } from "./library-storage";
-import { LibraryViews } from "./library-views";
+import { LibraryViews, RefreshIndicator } from "./library-views";
 import { Player } from "./player";
 import { useLibrary } from "./use-library";
 import { usePlayback } from "./use-playback";
@@ -249,7 +249,9 @@ export function App() {
         closeDetails={() => setPlayerExpanded(false)}
       />
       <div className="visually-hidden" role="status" aria-label="RSSの更新">
-        {refreshing && "エピソードを取得中…"}
+        {refreshing
+          ? "エピソードを取得中…"
+          : library.busy && "番組を取得しています。"}
       </div>
       <nav aria-label="表示">
         <button
@@ -258,9 +260,7 @@ export function App() {
           aria-pressed={view === "shows"}
           onClick={() => selectView("shows")}
         >
-          {refreshing && view === "shows" && (
-            <span className="refresh-indicator" aria-hidden="true" />
-          )}
+          {refreshing && view === "shows" && <RefreshIndicator />}
           番組
         </button>
         <button
@@ -269,9 +269,7 @@ export function App() {
           aria-pressed={view === "latest"}
           onClick={() => selectView("latest")}
         >
-          {refreshing && view === "latest" && (
-            <span className="refresh-indicator" aria-hidden="true" />
-          )}
+          {refreshing && view === "latest" && <RefreshIndicator />}
           新着
         </button>
         <button
